@@ -93,6 +93,12 @@ export const scraperAPI = {
   }),
 };
 
+// CRM API
+export const crmAPI = {
+  getClients: () => apiRequest('/crm/clients'),
+  getClient:  (id) => apiRequest(`/crm/clients/${id}`),
+};
+
 // Meetings API
 export const meetingsAPI = {
   getMeetings: () => apiRequest('/meetings'),

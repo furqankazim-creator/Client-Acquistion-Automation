@@ -8,6 +8,7 @@ import AuditView from "./AuditView";
 import OutreachView from "./OutreachView";
 import CalendarView from "./CalendarView";
 import CopilotView from "./CopilotView";
+import CRMView from "./CRMView";
 import SettingsView from "./SettingsView";
 import { DashboardProvider } from "../../contexts/DashboardContext";
 
@@ -24,6 +25,7 @@ export default function DashboardPage() {
       case "outreach": return <OutreachView />;
       case "calendar": return <CalendarView />;
       case "copilot":  return <CopilotView />;
+      case "crm":      return <CRMView />;
       case "settings": return <SettingsView />;
       default:         return <DashboardMainView setView={setView} />;
     }

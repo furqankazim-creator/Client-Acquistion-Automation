@@ -157,6 +157,7 @@ export const NAV_ITEMS = [
   { id: "leads",    label: "Leads",     icon: Users },
   { id: "scraper",  label: "Scraper",   icon: Search },
   { id: "audit",    label: "Audits",    icon: FileText },
+  { id: "crm",      label: "CRM",        icon: Users },
   { id: "outreach", label: "Outreach",  icon: Mail },
   { id: "calendar", label: "Calendar",  icon: Calendar },
   { id: "copilot",  label: "AI Copilot", icon: Bot },
