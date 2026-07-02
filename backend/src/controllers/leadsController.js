@@ -184,3 +184,86 @@ exports.deleteLead = async (req, res) => {
     res.status(500).json({ status: 'error', message: 'Server error' });
   }
 };
+
+// @desc    Generate AI outreach email for a lead
+// @route   POST /api/leads/:id/compose-email
+// @access  Private
+exports.composeEmail = async (req, res) => {
+  try {
+    const lead = await Lead.findOne({ _id: req.params.id, user: req.user._id });
+    if (!lead) return res.status(404).json({ status: 'fail', message: 'Lead not found' });
+
+    const Audit  = require('../models/Audit');
+    const audit  = await Audit.findOne({ user: req.user._id, lead: lead._id });
+    const aiProv = require('../utils/aiProvider');
+
+    const auditInfo = audit
+      ? `Website audit scores — Speed: ${audit.speed}/100, SEO: ${audit.seo}/100, Mobile: ${audit.mobile}/100, Security: ${audit.security}/100.
+Top issues: ${audit.issues.slice(0, 3).join('; ')}.`
+      : 'No website audit available yet.';
+
+    const { stage = 'First touch — cold, never contacted' } = req.body;
+
+    const prompt = `You are an expert cold outreach copywriter. Write a personalized cold outreach email for this prospect:
+
+Business: ${lead.name}
+Type: ${lead.type}
+Location: ${lead.location}
+Website: ${lead.site}
+${auditInfo}
+Outreach stage: ${stage}
+
+Rules:
+- Keep it under 120 words
+- Be specific to their business type and website issues
+- No generic filler — every sentence must earn its place
+- End with a soft CTA (15-min call or quick question)
+- Do NOT use subject line — body only
+- Sound human, not like a robot
+
+Write only the email body:`;
+
+    const body = await aiProv.chat({
+      systemPrompt: 'You are an expert cold email copywriter. Write concise, personalized outreach emails.',
+      messages: [{ role: 'user', text: prompt }]
+    });
+
+    // Auto-generate subject
+    const subjectPrompt = `Write a short, compelling cold email subject line (under 10 words) for this business: ${lead.name} (${lead.type}). No quotes. Just the subject line.`;
+    const subject = await aiProv.chat({
+      systemPrompt: 'Write cold email subject lines.',
+      messages: [{ role: 'user', text: subjectPrompt }]
+    });
+
+    res.json({
+      status: 'success',
+      data: {
+        to:      lead.email || '',
+        subject: subject.trim(),
+        body:    body.trim(),
+        leadName: lead.name,
+      }
+    });
+  } catch (err) {
+    console.error('Compose email error:', err);
+    res.status(500).json({ status: 'error', message: 'Failed to compose email' });
+  }
+};
+
+// @desc    Add activity log entry to a lead
+// @route   POST /api/leads/:id/activity
+// @access  Private
+exports.addActivity = async (req, res) => {
+  try {
+    const { action, note } = req.body;
+    const lead = await Lead.findOneAndUpdate(
+      { _id: req.params.id, user: req.user._id },
+      { $push: { activityLog: { action, note, by: 'user', at: new Date() } } },
+      { new: true }
+    );
+    if (!lead) return res.status(404).json({ status: 'fail', message: 'Lead not found' });
+    res.json({ status: 'success', data: { lead } });
+  } catch (err) {
+    res.status(500).json({ status: 'error', message: 'Failed to add activity' });
+  }
+};

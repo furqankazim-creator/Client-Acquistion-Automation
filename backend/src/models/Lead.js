@@ -72,7 +72,26 @@ const LeadSchema = new mongoose.Schema({
   isInLeads: {
     type: Boolean,
     default: false
-  }
+  },
+  pipelineStage: {
+    type: String,
+    enum: ['New Lead', 'Contacted', 'Meeting Booked', 'Discovery', 'Proposal Sent', 'Negotiation', 'Closed Won', 'Closed Lost'],
+    default: 'New Lead'
+  },
+  nextAction: {
+    type: String,
+    default: ''
+  },
+  lossReason: {
+    type: String,
+    default: ''
+  },
+  activityLog: [{
+    action: { type: String },
+    note:   { type: String },
+    by:     { type: String, default: 'user' },
+    at:     { type: Date,   default: Date.now }
+  }]
 }, {
   timestamps: true
 });

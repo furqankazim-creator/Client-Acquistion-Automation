@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Search, Filter, Download, CheckCircle, Globe, MapPin, Phone, Mail, Check, Link2, RefreshCw, Trash2, X } from "lucide-react";
+import { Search, Filter, Download, CheckCircle, Globe, MapPin, Phone, Mail, Check, Link2, X } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { GlowButton, GlassCard } from "../../utils/helpers";
 import { scraperAPI, leadsAPI } from "../../services/api";
@@ -9,16 +9,11 @@ export default function ScraperView() {
   const [location, setLocation] = useState("");
   const [isScraping, setIsScraping] = useState(false);
   const [isSendingToN8n, setIsSendingToN8n] = useState(false);
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [isClearing, setIsClearing] = useState(false);
   const [allResults, setAllResults] = useState([]);
   const [filteredResults, setFilteredResults] = useState([]);
   const [showAll, setShowAll] = useState(false);
   const [showSuccess, setShowSuccess] = useState(false);
-  const [showLoadSuccess, setShowLoadSuccess] = useState(false);
-  const [showClearSuccess, setShowClearSuccess] = useState(false);
   const [dataSource, setDataSource] = useState('');
-  const [addedLeadIds, setAddedLeadIds] = useState(new Set());
   const [webhookUrl, setWebhookUrl] = useState(() => {
     return localStorage.getItem('n8n_webhook_url') || '';
   });
@@ -89,59 +84,34 @@ export default function ScraperView() {
     document.body.removeChild(link);
   };
 
-  // Load saved leads from database
-  const loadSavedLeads = async () => {
-    setIsRefreshing(true);
-    try {
-      const response = await leadsAPI.getScrapedLeads();
-
-      const loadedLeads = response.data.leads || [];
-
-      setAllResults(loadedLeads);
-      setFilteredResults(loadedLeads);
-
-      // Update added lead IDs
-      const newAddedIds = new Set();
-      loadedLeads.forEach(lead => {
-        if (lead.isInLeads) {
-          newAddedIds.add(lead._id);
-        }
-      });
-      setAddedLeadIds(newAddedIds);
-
-      setShowLoadSuccess(true);
-      setTimeout(() => setShowLoadSuccess(false), 3000);
-    } catch (error) {
-      console.error("Error loading saved scraped leads:", error);
-    } finally {
-      setIsRefreshing(false);
-    }
+  // Clear current scraper table (NOT database)
+  const clearTable = () => {
+    setAllResults([]);
+    setFilteredResults([]);
+    setAddedLeadIds(new Set());
+    sessionStorage.removeItem('current_scrape_session');
   };
 
-  // Clear all saved leads
-  const clearSavedLeads = async () => {
-    if (!window.confirm("Are you sure you want to clear all saved scraped leads? This cannot be undone.")) {
-      return;
-    }
-    setIsClearing(true);
-    try {
-      await scraperAPI.clearSavedLeads();
-      setAllResults([]);
-      setFilteredResults([]);
-      setAddedLeadIds(new Set());
-      setShowClearSuccess(true);
-      setTimeout(() => setShowClearSuccess(false), 3000);
-    } catch (error) {
-      console.error("Error clearing leads:", error);
-      alert("Failed to clear leads: " + (error.message || "Unknown error"));
-    } finally {
-      setIsClearing(false);
-    }
-  };
-
-  // Load saved leads on mount
+  // Load CURRENT scrape session from sessionStorage on mount
   useEffect(() => {
-    loadSavedLeads();
+    console.log('🔄 Component mounted - checking sessionStorage...');
+    const savedSession = sessionStorage.getItem('current_scrape_session');
+    if (savedSession) {
+      try {
+        const session = JSON.parse(savedSession);
+        console.log('📦 Found saved session:', session);
+        console.log('📋 Loading', session.leads?.length || 0, 'leads from session');
+        setAllResults(session.leads || []);
+        setFilteredResults(session.leads || []);
+        setDataSource(session.source || '');
+        setSearchQuery(session.query || '');
+        setLocation(session.location || '');
+      } catch (err) {
+        console.error('❌ Error loading session:', err);
+      }
+    } else {
+      console.log('ℹ️ No saved session found - starting fresh');
+    }
   }, []);
 
   // Save webhook URL to localStorage when it changes
@@ -149,30 +119,52 @@ export default function ScraperView() {
     localStorage.setItem('n8n_webhook_url', webhookUrl);
   }, [webhookUrl]);
 
-  const addToLeads = async (lead) => {
-    try {
-      await leadsAPI.moveToLeads([lead._id || lead.id]);
-      setAddedLeadIds(prev => new Set([...prev, lead._id || lead.id]));
-    } catch (error) {
-      console.error("Error adding lead:", error);
-    }
-  };
-
   const handleScrape = async () => {
     setIsScraping(true);
     setShowSuccess(false);
-    setShowLoadSuccess(false);
     setShowAll(false);
     try {
+      console.log('🔍 Starting scrape with query:', searchQuery, 'location:', location);
       const response = await scraperAPI.scrapeLeads(searchQuery, location, webhookUrl);
-      setAllResults(response.data.leads);
-      setFilteredResults(response.data.leads);
+      console.log('✅ Scrape response received:', response);
+      console.log('📊 Leads data:', response.data.leads);
+      
+      const rawLeads = response.data.leads;
+      
+      // Remove duplicates by name (in case backend returns duplicates)
+      const uniqueLeads = [];
+      const seenNames = new Set();
+      for (const lead of rawLeads) {
+        if (!seenNames.has(lead.name)) {
+          uniqueLeads.push(lead);
+          seenNames.add(lead.name);
+        }
+      }
+      
+      console.log(`✅ Filtered: ${rawLeads.length} → ${uniqueLeads.length} unique leads`);
+      
+      setAllResults(uniqueLeads);
+      setFilteredResults(uniqueLeads);
       setDataSource(response.data.source);
+      
+      console.log('💾 Updated state - allResults:', uniqueLeads.length, 'leads');
+      console.log('📋 First lead sample:', uniqueLeads[0]);
+      
+      // Save current scrape session (NOT in database, just in sessionStorage)
+      sessionStorage.setItem('current_scrape_session', JSON.stringify({
+        leads: uniqueLeads,
+        source: response.data.source,
+        query: searchQuery,
+        location: location,
+        timestamp: new Date().toISOString()
+      }));
+      
       setShowSuccess(true);
       setTimeout(() => setShowSuccess(false), 5000);
     } catch (error) {
-      console.error("Error scraping:", error);
-      alert("Scraping failed: " + (error.message || "Unknown error"));
+      console.error("❌ Error scraping:", error);
+      console.error("❌ Error details:", error.response?.data || error.message);
+      alert("Scraping failed: " + (error.response?.data?.message || error.message || "Unknown error"));
     } finally {
       setIsScraping(false);
     }
@@ -242,21 +234,10 @@ export default function ScraperView() {
           <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
             className="flex items-center gap-3 p-4 rounded-xl bg-green-500/10 border border-green-500/30 text-green-400">
             <CheckCircle className="w-5 h-5" />
-            <span className="text-sm font-semibold">{allResults.length} new leads scraped successfully from {dataSource}!</span>
-          </motion.div>
-        )}
-        {showLoadSuccess && (
-          <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
-            className="flex items-center gap-3 p-4 rounded-xl bg-blue-500/10 border border-blue-500/30 text-blue-400">
-            <CheckCircle className="w-5 h-5" />
-            <span className="text-sm font-semibold">{allResults.length} saved leads loaded from database!</span>
-          </motion.div>
-        )}
-        {showClearSuccess && (
-          <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
-            className="flex items-center gap-3 p-4 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400">
-            <CheckCircle className="w-5 h-5" />
-            <span className="text-sm font-semibold">All saved leads cleared successfully!</span>
+            <div>
+              <span className="text-sm font-semibold">{allResults.length} leads scraped & saved to Leads + CRM!</span>
+              <p className="text-xs text-green-400/70 mt-0.5">🤖 AI audits running in background — scores will update automatically.</p>
+            </div>
           </motion.div>
         )}
       </AnimatePresence>
@@ -349,21 +330,11 @@ export default function ScraperView() {
           </GlowButton>
           <GlowButton
             variant="ghost"
-            className="text-xs py-1.5 px-3"
-            onClick={loadSavedLeads}
-            disabled={isRefreshing}
+            className="text-xs py-1.5 px-3 text-red-400 border-red-500/20 hover:bg-red-500/10"
+            onClick={clearTable}
           >
-            <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${isRefreshing ? 'animate-spin' : ''}`} />
-            {isRefreshing ? 'Refreshing...' : 'Refresh Saved Leads'}
-          </GlowButton>
-          <GlowButton
-            variant="ghost"
-            className="text-xs py-1.5 px-3 text-red-400 border-red-500/20"
-            onClick={clearSavedLeads}
-            disabled={isClearing}
-          >
-            <Trash2 className="w-3.5 h-3.5 mr-1.5" />
-            {isClearing ? 'Clearing...' : 'Clear All Saved Leads'}
+            <X className="w-3.5 h-3.5 mr-1.5" />
+            Clear Table
           </GlowButton>
         </div>
 
@@ -491,20 +462,9 @@ export default function ScraperView() {
                         <button className="text-xs px-4 py-1.5 rounded-lg bg-purple-500/10 text-purple-400 border border-purple-500/20 hover:bg-purple-500/20 transition-colors">
                           View
                         </button>
-                        <button
-                          onClick={() => addToLeads(lead)}
-                          disabled={addedLeadIds.has(lead._id || lead.id)}
-                          className={`text-xs px-4 py-1.5 rounded-lg transition-colors flex items-center gap-1.5
-                            ${addedLeadIds.has(lead._id || lead.id)
-                              ? 'bg-green-500/10 text-green-400 border border-green-500/20'
-                              : 'bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 hover:bg-cyan-500/20'}`}
-                        >
-                          {addedLeadIds.has(lead._id || lead.id) ? (
-                            <><Check className="w-3.5 h-3.5" /> Added</>
-                          ) : (
-                            <>Add to Leads</>
-                          )}
-                        </button>
+                        <span className="text-xs px-4 py-1.5 rounded-lg bg-green-500/10 text-green-400 border border-green-500/20 flex items-center gap-1.5">
+                          <Check className="w-3.5 h-3.5" /> Auto-saved
+                        </span>
                       </div>
                     </td>
                   </motion.tr>
@@ -512,7 +472,7 @@ export default function ScraperView() {
               ) : (
                 <tr>
                   <td colSpan={7} className="py-12 text-center text-white/40 text-sm">
-                    No scraped leads yet. Start scraping or click "Refresh Saved Leads"!
+                    No scraped leads yet. Enter a search query above and click "Start Scraping"!
                   </td>
                 </tr>
               )}

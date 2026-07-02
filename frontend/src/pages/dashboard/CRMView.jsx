@@ -8,126 +8,7 @@ import {
 import { GlassCard, GlowButton, cn } from "../../utils/helpers";
 import { crmAPI } from "../../services/api";
 
-// ── Demo hardcoded data ───────────────────────────────────────────────────────
-const DEMO_DATA = {
-  Restaurant: [
-    {
-      _id: "d1", name: "Marco's Italian Kitchen", type: "Restaurant", keyword: "Restaurant",
-      location: "New York, NY", site: "marcoskitchen.com", phone: "+1 212 555 0142",
-      email: "marco@marcoskitchen.com", revenue: "$1.2M", employees: "25",
-      rating: 4.7, reviews: 312, score: 94, status: "Hot",
-      followUpSent: true, meetingBooked: true, hasAudit: true,
-      audit: {
-        speed: 92, seo: 88, mobile: 95, security: 90,
-        issues: [
-          "Images not compressed — slowing load time on mobile",
-          "Missing structured data markup for restaurant schema",
-          "No Google Analytics tracking found",
-        ],
-        recommendations: [
-          "Compress all images using WebP format to reduce size by 60%",
-          "Add LocalBusiness JSON-LD schema for better search visibility",
-          "Install Google Analytics 4 and set up conversion goals",
-        ],
-      },
-    },
-    {
-      _id: "d2", name: "Harvest Moon Bistro", type: "Restaurant", keyword: "Restaurant",
-      location: "Boston, MA", site: "harvestmoon.cafe", phone: "+1 617 555 0523",
-      email: "reservations@harvestmoon.cafe", revenue: "$760K", employees: "18",
-      rating: 4.5, reviews: 198, score: 75, status: "Warm",
-      followUpSent: true, meetingBooked: false, hasAudit: true,
-      audit: {
-        speed: 68, seo: 72, mobile: 80, security: 78,
-        issues: [
-          "Page load time is 5.2s on 4G — high bounce risk",
-          "Title tags missing on 4 inner pages",
-          "SSL certificate expires in 12 days",
-        ],
-        recommendations: [
-          "Enable browser caching and use a CDN",
-          "Add unique title tags and meta descriptions to all pages",
-          "Renew SSL certificate immediately",
-        ],
-      },
-    },
-  ],
-  Gym: [
-    {
-      _id: "d3", name: "FitZone Gym", type: "Gym", keyword: "Gym",
-      location: "Austin, TX", site: "fitzonegym.io", phone: "+1 512 555 0198",
-      email: "info@fitzonegym.io", revenue: "$480K", employees: "12",
-      rating: 4.8, reviews: 521, score: 87, status: "Hot",
-      followUpSent: true, meetingBooked: true, hasAudit: true,
-      audit: {
-        speed: 85, seo: 90, mobile: 88, security: 82,
-        issues: [
-          "Hero video autoplay increases data usage on mobile",
-          "No sitemap.xml found",
-          "Contact form has no spam protection",
-        ],
-        recommendations: [
-          "Replace autoplay video with a static thumbnail on mobile",
-          "Generate and submit sitemap to Google Search Console",
-          "Add reCAPTCHA v3 to contact form",
-        ],
-      },
-    },
-    {
-      _id: "d4", name: "Peak Performance CrossFit", type: "Gym", keyword: "Gym",
-      location: "Seattle, WA", site: "peakcrossfit.com", phone: "+1 206 555 0301",
-      email: "coach@peakcrossfit.com", revenue: "$560K", employees: "14",
-      rating: 4.6, reviews: 289, score: 65, status: "Warm",
-      followUpSent: true, meetingBooked: false, hasAudit: false,
-      audit: null,
-    },
-  ],
-  "Beauty & Spa": [
-    {
-      _id: "d5", name: "Radiance Med Spa", type: "Beauty", keyword: "Beauty & Spa",
-      location: "Los Angeles, CA", site: "radiancemedspa.com", phone: "+1 310 555 0289",
-      email: "hello@radiancemedspa.com", revenue: "$1.8M", employees: "30",
-      rating: 4.9, reviews: 743, score: 91, status: "Hot",
-      followUpSent: true, meetingBooked: true, hasAudit: true,
-      audit: {
-        speed: 88, seo: 94, mobile: 92, security: 89,
-        issues: [
-          "Booking widget loads slowly — 3rd party script blocking render",
-          "No alt text on 12 product images",
-        ],
-        recommendations: [
-          "Load booking widget asynchronously to unblock page render",
-          "Add descriptive alt text to all images for SEO and accessibility",
-        ],
-      },
-    },
-  ],
-  Agency: [
-    {
-      _id: "d6", name: "Apex Digital Agency", type: "Agency", keyword: "Agency",
-      location: "Chicago, IL", site: "apexdigital.co", phone: "+1 312 555 0074",
-      email: "hello@apexdigital.co", revenue: "$2.1M", employees: "18",
-      rating: 4.4, reviews: 156, score: 55, status: "Cold",
-      followUpSent: true, meetingBooked: false, hasAudit: true,
-      audit: {
-        speed: 55, seo: 60, mobile: 52, security: 48,
-        issues: [
-          "Website loads in 8.1s — well above 3s threshold",
-          "HTTP used on some pages — mixed content warnings",
-          "No mobile viewport meta tag on blog pages",
-          "Outdated jQuery version with known vulnerabilities",
-        ],
-        recommendations: [
-          "Migrate to modern hosting with LiteSpeed or Nginx",
-          "Force HTTPS on all pages and fix mixed content",
-          "Add responsive meta tags to all page templates",
-          "Update jQuery to latest version immediately",
-        ],
-      },
-    },
-  ],
-};
-// ─────────────────────────────────────────────────────────────────────────────
+// No demo data — CRM shows only real scraped & audited clients
 
 // ── Score badge ──────────────────────────────────────────────────────────────
 function ScoreBar({ label, value, color }) {
@@ -173,13 +54,11 @@ export default function CRMView() {
       setError(null);
       const res = await crmAPI.getClients();
       const realGrouped = res.data.grouped || {};
-      // If no real data yet, show demo data so UI is visible
-      const hasRealData = Object.keys(realGrouped).length > 0;
-      setGrouped(hasRealData ? realGrouped : DEMO_DATA);
+      setGrouped(realGrouped);
     } catch (err) {
-      // On API error, still show demo data
-      setGrouped(DEMO_DATA);
-      setError(null); // suppress error — demo data is showing
+      console.error('CRM fetch error:', err);
+      setError(err.response?.data?.message || err.message || 'Failed to load CRM data');
+      setGrouped({});
     } finally {
       setLoading(false);
     }
@@ -469,8 +348,8 @@ export default function CRMView() {
         <GlassCard className="p-16 text-center">
           <Folder className="w-16 h-16 text-purple-400/30 mx-auto mb-4" />
           <p className="text-white/50 font-medium">No CRM clients yet</p>
-          <p className="text-white/30 text-sm mt-2">
-            Mark leads as "Follow-up Sent" in the Leads page — they will appear here automatically.
+          <p className="text-white/30 text-sm mt-2 max-w-md mx-auto">
+            Scrape leads using the Scraper page. The system will automatically audit each lead and save them to CRM.
           </p>
         </GlassCard>
       ) : (

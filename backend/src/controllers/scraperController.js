@@ -93,117 +93,174 @@ const generateAuditReport = async (site, prompt) => {
   return buildFallbackAudit(site);
 };
 
-// @desc    Scrape leads based on query and send to n8n (REAL DATA ONLY)
+// @desc    Scrape leads based on query — auto audit + auto save to leads + CRM
 // @route   POST /api/scraper/scrape
 // @access  Private
 exports.scrapeLeads = async (req, res) => {
   try {
     console.log('=== /api/scraper/scrape called ===');
     const { query, location, webhookUrl } = req.body;
-    console.log('Request body:', { query, location, webhookUrl });
 
-    // Check if SERP API key is valid
     if (!process.env.SERP_API_KEY || process.env.SERP_API_KEY.includes('your_serpapi_key')) {
-      return res.status(400).json({ 
-        status: 'error', 
-        message: 'Valid SERP_API_KEY required for real scraping' 
+      return res.status(400).json({
+        status: 'error',
+        message: 'Valid SERP_API_KEY required for real scraping'
       });
     }
 
-    console.log('Scraping with SerpApi (real data)...');
+    // ── 1. Fetch from SerpApi ────────────────────────────────────────────────
+    console.log('🔍 Scraping with SerpApi...');
     const searchQuery = `${query} in ${location || 'New York'}`;
     const serpApiUrl = `https://serpapi.com/search.json?engine=google_maps&q=${encodeURIComponent(searchQuery)}&api_key=${process.env.SERP_API_KEY}`;
     const response = await axios.get(serpApiUrl);
-    
+
     if (!response.data.local_results || response.data.local_results.length === 0) {
-      return res.status(404).json({ 
-        status: 'error', 
-        message: 'No results found for this query' 
-      });
+      return res.status(404).json({ status: 'error', message: 'No results found for this query' });
     }
 
     const scrapedLeadsData = response.data.local_results.map((result) => {
-      // Calculate a simple score based on rating and reviews
-      const rating = result.rating || 0;
+      const rating  = result.rating  || 0;
       const reviews = result.reviews || 0;
-      const score = Math.min(Math.floor((rating * 10) + (Math.log10(reviews + 1) * 10)), 100);
-      
+      const score   = Math.min(Math.floor((rating * 10) + (Math.log10(reviews + 1) * 10)), 100);
       return {
-        name: result.title,
-        type: result.type || 'Business',
-        keyword: query || 'Other',
-        location: result.address || location || 'Unknown',
-        phone: result.phone || 'N/A',
-        email: result.email || `info@${(result.title || 'business').toLowerCase().replace(/[^a-z0-9]/g, '')}.com`,
-        website: result.website || 'N/A',
-        site: result.website || 'N/A',
-        rating,
-        reviews,
-        score,
-        status: score >= 80 ? 'Hot' : score >= 60 ? 'Warm' : 'Cold',
-        revenue: 'N/A',
-        employees: 'N/A',
-        response: null,
-        meetingBooked: false,
-        followUpSent: false
+        name:         result.title,
+        type:         result.type || 'Business',
+        keyword:      query || 'Other',
+        location:     result.address || location || 'Unknown',
+        phone:        result.phone   || 'N/A',
+        email:        result.email   || `info@${(result.title || 'business').toLowerCase().replace(/[^a-z0-9]/g, '')}.com`,
+        site:         result.website || 'N/A',
+        rating, reviews, score,
+        status:       score >= 80 ? 'Hot' : score >= 60 ? 'Warm' : 'Cold',
+        revenue: 'N/A', employees: 'N/A',
+        response: null, meetingBooked: false, followUpSent: false,
       };
     });
+
+    // ── 2. Save leads — isInLeads: true (directly active) ───────────────────
+    console.log('💾 Saving leads to database (isInLeads: true)...');
+    const savedLeads = [];
+    const seenNames = new Set(); // Track unique names to prevent duplicates in same scrape
     
-    // Save leads to database with user - upsert to avoid duplicates, isInLeads: false by default
-    console.log('Saving leads to database...');
-    const scrapedLeads = [];
     for (const leadData of scrapedLeadsData) {
-      // Upsert lead: if exists, skip; if not, create new one with isInLeads: false
+      // Skip if we've already processed this name in current scrape
+      if (seenNames.has(leadData.name)) {
+        console.log(`⏭️  Skipping duplicate: ${leadData.name}`);
+        continue;
+      }
+      seenNames.add(leadData.name);
+      
       const lead = await Lead.findOneAndUpdate(
-        { 
-          user: req.user._id, 
-          $or: [{ name: leadData.name }, { site: leadData.site }] 
-        },
+        { user: req.user._id, $or: [{ name: leadData.name }, { site: leadData.site }] },
         {
-          $setOnInsert: {
+          $set: {
             ...leadData,
             user: req.user._id,
-            isInLeads: false
+            isInLeads: true,          // ← directly in active leads
+            followUpSent: true,       // ← visible in CRM immediately
+            pipelineStage: 'New Lead',
           }
         },
         { new: true, upsert: true }
       );
-      scrapedLeads.push(lead);
+      savedLeads.push(lead);
     }
-    console.log('Saved leads:', scrapedLeads.length);
-    console.log('First lead:', scrapedLeads[0]);
+    console.log(`✅ Saved ${savedLeads.length} unique leads (skipped duplicates)`);
 
-    // Send data to n8n webhook if URL is provided (from request or env)
-    const n8nUrl = webhookUrl || process.env.N8N_WEBHOOK_URL;
-    if (n8nUrl) {
-      try {
-        await axios.post(n8nUrl, {
-          query,
-          location,
-          leads: scrapedLeads,
-          timestamp: new Date().toISOString()
-        });
-      } catch (n8nError) {
-        console.warn("Could not send to n8n - make sure n8n is running:", n8nError.message);
-      }
-    }
-
-    // Prepare response with id for frontend
-    const responseLeads = scrapedLeads.map(lead => ({
-      ...lead.toObject(),
-      id: lead._id // Add id for frontend compatibility
-    }));
-    
+    // ── 3. Send response immediately so frontend doesn't wait for audits ────
+    const responseLeads = savedLeads.map(lead => ({ ...lead.toObject(), id: lead._id }));
     res.status(200).json({
       status: 'success',
-      message: `Leads scraped successfully from SerpApi (real data)`,
+      message: `${savedLeads.length} leads scraped & saved. AI audits running in background…`,
       data: { leads: responseLeads, source: 'SerpApi (real data)' }
     });
+
+    // ── 4. Background: audit each lead that has a website ───────────────────
+    // Fire-and-forget — runs after response is sent
+    (async () => {
+      console.log('🤖 Starting background audits for', savedLeads.length, 'leads...');
+      for (const lead of savedLeads) {
+        try {
+          const site = lead.site;
+          if (!site || site === 'N/A') {
+            console.log(`⏭️  Skipping audit for ${lead.name} — no website`);
+            continue;
+          }
+
+          // Skip if audit already exists
+          const existingAudit = await Audit.findOne({ user: req.user._id, site, lead: lead._id });
+          if (existingAudit) {
+            console.log(`⏭️  Audit already exists for ${lead.name}`);
+            continue;
+          }
+
+          console.log(`🧠 Auditing ${lead.name} (${site})...`);
+          const prompt = `Conduct a detailed, realistic website audit for: ${site}
+Business type: ${lead.type}
+Return ONLY valid JSON:
+{
+  "site": "${site}",
+  "speed": 75,
+  "seo": 68,
+  "mobile": 82,
+  "security": 70,
+  "issues": ["issue 1","issue 2","issue 3"],
+  "recommendations": ["rec 1","rec 2","rec 3"]
+}`;
+
+          const auditReport = await generateAuditReport(site, prompt);
+
+          // Save audit
+          const newAudit = await Audit.create({
+            ...auditReport,
+            user: req.user._id,
+            lead: lead._id,
+          });
+
+          // Update lead score + status from audit
+          const overallScore = Math.round(
+            (auditReport.speed + auditReport.seo + auditReport.mobile + auditReport.security) / 4
+          );
+          const status = overallScore >= 80 ? 'Hot' : overallScore >= 60 ? 'Warm' : 'Cold';
+          await Lead.findByIdAndUpdate(lead._id, {
+            score: overallScore,
+            status,
+            $push: {
+              activityLog: {
+                action: 'audit_completed',
+                note:   `Auto audit done — score: ${overallScore}/100`,
+                by:     'system',
+                at:     new Date(),
+              }
+            }
+          });
+
+          console.log(`✅ Audit done for ${lead.name} — score: ${overallScore}`);
+
+          // Small delay between audits to avoid rate limiting
+          await sleep(1500);
+        } catch (auditErr) {
+          console.warn(`⚠️  Audit failed for ${lead.name}:`, auditErr.message);
+        }
+      }
+      console.log('🏁 All background audits complete.');
+    })();
+
+    // ── 5. n8n webhook (optional) ────────────────────────────────────────────
+    const n8nUrl = webhookUrl || process.env.N8N_WEBHOOK_URL;
+    if (n8nUrl) {
+      axios.post(n8nUrl, {
+        query, location,
+        leads: responseLeads,
+        timestamp: new Date().toISOString()
+      }).catch(e => console.warn('n8n webhook error:', e.message));
+    }
+
   } catch (error) {
     console.error('Scrape error:', error.response?.data || error.message);
-    res.status(500).json({ 
-      status: 'error', 
-      message: 'Failed to scrape leads: ' + (error.response?.data?.error || error.message) 
+    res.status(500).json({
+      status: 'error',
+      message: 'Failed to scrape leads: ' + (error.response?.data?.error || error.message)
     });
   }
 };

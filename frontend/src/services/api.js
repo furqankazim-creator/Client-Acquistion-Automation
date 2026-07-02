@@ -72,6 +72,14 @@ export const leadsAPI = {
   deleteLead: (id) => apiRequest(`/leads/${id}`, {
     method: 'DELETE',
   }),
+  composeEmail: (id, stage) => apiRequest(`/leads/${id}/compose-email`, {
+    method: 'POST',
+    body: JSON.stringify({ stage }),
+  }),
+  addActivity: (id, action, note) => apiRequest(`/leads/${id}/activity`, {
+    method: 'POST',
+    body: JSON.stringify({ action, note }),
+  }),
 };
 
 // Scraper API

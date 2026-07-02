@@ -153,13 +153,13 @@ export const TECH_STACK = [
 ];
 
 export const NAV_ITEMS = [
-  { id: "main",     label: "Dashboard", icon: LayoutDashboard },
-  { id: "leads",    label: "Leads",     icon: Users },
-  { id: "scraper",  label: "Scraper",   icon: Search },
-  { id: "audit",    label: "Audits",    icon: FileText },
+  { id: "main",     label: "Dashboard",  icon: LayoutDashboard },
+  { id: "scraper",  label: "Scraper",    icon: Search },
+  { id: "leads",    label: "Leads",      icon: Users },
   { id: "crm",      label: "CRM",        icon: Users },
-  { id: "outreach", label: "Outreach",  icon: Mail },
-  { id: "calendar", label: "Calendar",  icon: Calendar },
+  { id: "audit",    label: "Audits",     icon: FileText },
+  { id: "outreach", label: "Outreach",   icon: Mail },
   { id: "copilot",  label: "AI Copilot", icon: Bot },
-  { id: "settings", label: "Settings",  icon: Settings },
+  { id: "calendar", label: "Calendar",   icon: Calendar },
+  { id: "settings", label: "Settings",   icon: Settings },
 ];
