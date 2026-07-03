@@ -8,19 +8,7 @@ import { Loader2, RefreshCw, Send } from "lucide-react";
 import { GlassCard, GlowButton } from "../../utils/helpers";
 import { leadsAPI, scraperAPI } from "../../services/api";
 import { useDashboard } from "../../contexts/DashboardContext";
-
-const TT = {
-  contentStyle: {
-    background: "#0D1235",
-    border: "1px solid rgba(124,58,237,0.3)",
-    borderRadius: 8,
-    color: "white",
-    fontSize: 13,
-    fontWeight: 600,
-  },
-  labelStyle: { color: "white" },
-  itemStyle: { color: "white" },
-};
+import { useChartTooltipStyles } from "../../components/ChartTooltip";
 
 // Build last 8 month labels for chart
 function buildMonthlyBuckets() {
@@ -47,6 +35,9 @@ export default function DashboardMainView({ setView }) {
 
   // Listen to global refreshKey — re-fetch whenever any audit completes
   const { refreshKey } = useDashboard();
+  
+  // Get theme-aware tooltip styles
+  const TT = useChartTooltipStyles();
 
   const fetchData = async () => {
     try {
@@ -155,10 +146,10 @@ export default function DashboardMainView({ setView }) {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-bold text-white" style={{ fontFamily: "Orbitron, sans-serif" }}>
+          <h1 className="text-xl font-bold text-foreground" style={{ fontFamily: "Orbitron, sans-serif" }}>
             Dashboard
           </h1>
-          <p className="text-sm text-white/40 mt-0.5">
+          <p className="text-sm text-muted-foreground mt-0.5">
             {leads.length} total leads · {totalUniqueAudits} unique audits
           </p>
         </div>
@@ -184,16 +175,16 @@ export default function DashboardMainView({ setView }) {
       {!hasData ? (
         <GlassCard className="p-12 text-center">
           <div className="text-4xl mb-4">📊</div>
-          <p className="text-white/60 font-medium">No data yet</p>
-          <p className="text-white/30 text-sm mt-1">Scrape leads and run audits to see your dashboard here.</p>
+          <p className="text-foreground/80 font-medium">No data yet</p>
+          <p className="text-muted-foreground text-sm mt-1">Scrape leads and run audits to see your dashboard here.</p>
         </GlassCard>
       ) : (
         <>
           {/* ── KPI Cards ─────────────────────────────────────────── */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             {[
-              { label: "Total Leads",      value: leads.length,     color: "text-purple-400", bg: "bg-purple-500/10 border-purple-500/20" },
-              { label: "Audits Completed", value: totalUniqueAudits, color: "text-cyan-400",   bg: "bg-cyan-500/10 border-cyan-500/20" },
+              { label: "Total Leads",      value: leads.length,     color: "text-primary", bg: "bg-primary/10 border-primary/20" },
+              { label: "Audits Completed", value: totalUniqueAudits, color: "text-accent",   bg: "bg-accent/10 border-accent/20" },
               // Hot = green (same as ScoreBadge in LeadsView)
               { label: "Hot Leads",        value: hotLeads,          color: "text-green-400",  bg: "bg-green-500/10 border-green-500/20" },
               { label: "Follow-ups Sent",  value: followUpsSent,     color: "text-yellow-400", bg: "bg-yellow-500/10 border-yellow-500/20" },
@@ -206,7 +197,7 @@ export default function DashboardMainView({ setView }) {
                 className={`rounded-2xl border p-5 ${item.bg}`}
               >
                 <div className={`text-3xl font-bold font-mono ${item.color}`}>{item.value}</div>
-                <div className="text-sm text-white/50 mt-1">{item.label}</div>
+                <div className="text-sm text-muted-foreground mt-1">{item.label}</div>
               </motion.div>
             ))}
           </div>
@@ -214,33 +205,33 @@ export default function DashboardMainView({ setView }) {
           {/* ── Charts Row 1 ──────────────────────────────────────── */}
           <div className="grid lg:grid-cols-2 gap-6">
             <GlassCard className="p-5">
-              <h2 className="font-semibold text-white mb-4">Leads Found Per Month</h2>
+              <h2 className="font-semibold text-foreground mb-4">Leads Found Per Month</h2>
               <ResponsiveContainer width="100%" height={220}>
                 <AreaChart data={buckets}>
                   <defs>
                     <linearGradient id="aGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%"  stopColor="#7C3AED" stopOpacity={0.5} />
-                      <stop offset="95%" stopColor="#7C3AED" stopOpacity={0} />
+                      <stop offset="5%"  stopColor="#8b5cf6" stopOpacity={0.5} />
+                      <stop offset="95%" stopColor="#8b5cf6" stopOpacity={0} />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)" />
-                  <XAxis dataKey="label" tick={{ fill: "rgba(255,255,255,0.4)", fontSize: 11 }} axisLine={false} tickLine={false} />
-                  <YAxis tick={{ fill: "rgba(255,255,255,0.4)", fontSize: 11 }} axisLine={false} tickLine={false} allowDecimals={false} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(139,92,246,0.1)" className="dark:stroke-white/5" />
+                  <XAxis dataKey="label" tick={{ fill: "var(--muted-foreground)", fontSize: 11 }} axisLine={false} tickLine={false} />
+                  <YAxis tick={{ fill: "var(--muted-foreground)", fontSize: 11 }} axisLine={false} tickLine={false} allowDecimals={false} />
                   <Tooltip {...TT} formatter={(v) => [v, "Leads"]} />
-                  <Area type="monotone" dataKey="leads" stroke="#7C3AED" strokeWidth={2} fill="url(#aGrad)" />
+                  <Area type="monotone" dataKey="leads" stroke="#8b5cf6" strokeWidth={2} fill="url(#aGrad)" />
                 </AreaChart>
               </ResponsiveContainer>
             </GlassCard>
 
             <GlassCard className="p-5">
-              <h2 className="font-semibold text-white mb-4">Unique Sites Audited Per Month</h2>
+              <h2 className="font-semibold text-foreground mb-4">Unique Sites Audited Per Month</h2>
               <ResponsiveContainer width="100%" height={220}>
                 <BarChart data={buckets}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)" />
-                  <XAxis dataKey="label" tick={{ fill: "rgba(255,255,255,0.4)", fontSize: 11 }} axisLine={false} tickLine={false} />
-                  <YAxis tick={{ fill: "rgba(255,255,255,0.4)", fontSize: 11 }} axisLine={false} tickLine={false} allowDecimals={false} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(139,92,246,0.1)" className="dark:stroke-white/5" />
+                  <XAxis dataKey="label" tick={{ fill: "var(--muted-foreground)", fontSize: 11 }} axisLine={false} tickLine={false} />
+                  <YAxis tick={{ fill: "var(--muted-foreground)", fontSize: 11 }} axisLine={false} tickLine={false} allowDecimals={false} />
                   <Tooltip {...TT} formatter={(v) => [v, "Audits"]} />
-                  <Bar dataKey="audits" fill="#06B6D4" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="audits" fill="#22d3ee" radius={[4, 4, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </GlassCard>
@@ -251,9 +242,9 @@ export default function DashboardMainView({ setView }) {
 
             {/* Lead Status Pie */}
             <GlassCard className="p-5">
-              <h2 className="font-semibold text-white mb-4">Lead Status Distribution</h2>
+              <h2 className="font-semibold text-foreground mb-4">Lead Status Distribution</h2>
               {statusDistribution.every(s => s.value === 0) ? (
-                <div className="flex items-center justify-center h-40 text-white/20 text-sm">No audited leads yet</div>
+                <div className="flex items-center justify-center h-40 text-muted-foreground text-sm">No audited leads yet</div>
               ) : (
                 <>
                   <ResponsiveContainer width="100%" height={180}>
@@ -284,7 +275,7 @@ export default function DashboardMainView({ setView }) {
                   </ResponsiveContainer>
                   <div className="flex justify-center gap-4 mt-2">
                     {statusDistribution.map(s => (
-                      <div key={s.name} className="flex items-center gap-1.5 text-xs text-white/60">
+                      <div key={s.name} className="flex items-center gap-1.5 text-xs text-muted-foreground">
                         <span className="w-2.5 h-2.5 rounded-full" style={{ background: s.color }} />
                         {s.name} ({s.value})
                       </div>
@@ -296,25 +287,25 @@ export default function DashboardMainView({ setView }) {
 
             {/* Avg Audit Scores */}
             <GlassCard className="p-5">
-              <h2 className="font-semibold text-white mb-4">Avg Audit Scores</h2>
+              <h2 className="font-semibold text-foreground mb-4">Avg Audit Scores</h2>
               {uniqueAudits.length === 0 ? (
-                <div className="flex items-center justify-center h-40 text-white/20 text-sm">No audits yet</div>
+                <div className="flex items-center justify-center h-40 text-muted-foreground text-sm">No audits yet</div>
               ) : (
                 <div className="space-y-4 mt-2">
                   {auditScoreBreakdown.map(item => (
                     <div key={item.label}>
                       <div className="flex items-center justify-between text-xs mb-1">
-                        <span className="text-white/60">{item.label}</span>
+                        <span className="text-muted-foreground">{item.label}</span>
                         <span className="font-mono font-bold" style={{ color: item.color }}>{item.score}/100</span>
                       </div>
-                      <div className="w-full bg-white/5 rounded-full h-2">
+                      <div className="w-full bg-secondary rounded-full h-2">
                         <div className="h-2 rounded-full transition-all duration-700" style={{ width: `${item.score}%`, background: item.color }} />
                       </div>
                     </div>
                   ))}
-                  <div className="pt-2 border-t border-white/10 flex items-center justify-between text-xs">
-                    <span className="text-white/40">Overall Average</span>
-                    <span className="font-mono font-bold text-white">{avgScore}/100</span>
+                  <div className="pt-2 border-t border-border flex items-center justify-between text-xs">
+                    <span className="text-muted-foreground">Overall Average</span>
+                    <span className="font-mono font-bold text-foreground">{avgScore}/100</span>
                   </div>
                 </div>
               )}
@@ -322,22 +313,22 @@ export default function DashboardMainView({ setView }) {
 
             {/* Top Scored Leads */}
             <GlassCard className="p-5">
-              <h2 className="font-semibold text-white mb-4">Top Scored Leads</h2>
+              <h2 className="font-semibold text-foreground mb-4">Top Scored Leads</h2>
               {topLeads.length === 0 ? (
-                <div className="flex items-center justify-center h-40 text-white/20 text-sm">No scored leads yet</div>
+                <div className="flex items-center justify-center h-40 text-muted-foreground text-sm">No scored leads yet</div>
               ) : (
                 <div className="space-y-2.5">
                   {topLeads.map((lead, i) => (
                     <div key={lead._id} className="flex items-center gap-3">
-                      <span className="text-xs text-white/20 w-4 font-mono">#{i + 1}</span>
+                      <span className="text-xs text-muted-foreground/50 w-4 font-mono">#{i + 1}</span>
                       <div className="flex-1 min-w-0">
-                        <div className="text-xs font-medium text-white truncate">{lead.name}</div>
-                        <div className="text-xs text-white/30 truncate">{lead.type}</div>
+                        <div className="text-xs font-medium text-foreground truncate">{lead.name}</div>
+                        <div className="text-xs text-muted-foreground truncate">{lead.type}</div>
                       </div>
                       <span className={`text-xs font-mono font-bold px-2 py-0.5 rounded-full border ${
-                        lead.score >= 80 ? "bg-green-500/20 text-green-400 border-green-500/30"
-                        : lead.score >= 60 ? "bg-yellow-500/20 text-yellow-400 border-yellow-500/30"
-                        : "bg-red-500/20 text-red-400 border-red-500/30"
+                        lead.score >= 80 ? "bg-green-500/30 text-green-700 dark:text-green-400 border-green-500/40"
+                        : lead.score >= 60 ? "bg-yellow-500/30 text-yellow-700 dark:text-yellow-400 border-yellow-500/40"
+                        : "bg-red-500/30 text-red-700 dark:text-red-400 border-red-500/40"
                       }`}>{lead.score}</span>
                     </div>
                   ))}

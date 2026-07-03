@@ -10,7 +10,7 @@ import LandingFooter from "./LandingFooter";
 
 export default function LandingPage({ onEnterApp, onSignIn, onSignUp }) {
   return (
-    <div className="min-h-screen bg-[#0A0E27]">
+    <div className="min-h-screen bg-background transition-colors">
       <LandingNav onEnterApp={onEnterApp} onSignIn={onSignIn} onSignUp={onSignUp} />
       <HeroSection onEnterApp={onEnterApp} />
       <BeforeAfterSection />

@@ -142,16 +142,16 @@ ${audit.recommendations.map((rec, i) => `${i+1}. ${rec}`).join('\n')}
     const types = Object.keys(groupedLeads);
     return (
       <div className="p-6 space-y-6">
-        <h1 className="text-2xl font-bold text-white">Audit Dashboard</h1>
+        <h1 className="text-2xl font-bold text-foreground">Audit Dashboard</h1>
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
           {types.length === 0 ? (
-            <p className="text-white/50 col-span-full text-center py-12">No leads found! Scrape some first!</p>
+            <p className="text-muted-foreground col-span-full text-center py-12">No leads found! Scrape some first!</p>
           ) : (
             types.map((type) => (
-              <GlassCard key={type} className="p-6 cursor-pointer hover:border-purple-500/50 transition-all" onClick={() => setSelectedType(type)}>
-                <Folder className="w-12 h-12 text-purple-400 mb-3" />
-                <h3 className="text-lg font-semibold text-white">{type}</h3>
-                <p className="text-sm text-white/50">{groupedLeads[type].length} businesses</p>
+              <GlassCard key={type} className="p-6 cursor-pointer hover:border-primary/50 transition-all" onClick={() => setSelectedType(type)}>
+                <Folder className="w-12 h-12 text-primary mb-3" />
+                <h3 className="text-lg font-semibold text-foreground">{type}</h3>
+                <p className="text-sm text-muted-foreground">{groupedLeads[type].length} businesses</p>
               </GlassCard>
             ))
           )}
@@ -170,15 +170,15 @@ ${audit.recommendations.map((rec, i) => `${i+1}. ${rec}`).join('\n')}
             <ArrowLeft className="w-4 h-4" />
             Back
           </GlowButton>
-          <h1 className="text-2xl font-bold text-white">{selectedType}</h1>
+          <h1 className="text-2xl font-bold text-foreground">{selectedType}</h1>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {leads.map((lead) => (
-            <GlassCard key={lead._id} className="p-6 cursor-pointer hover:border-purple-500/50 transition-all" onClick={() => checkAndSetAudit(lead)}>
-              <FileText className="w-10 h-10 text-purple-400 mb-2" />
-              <h3 className="text-lg font-semibold text-white truncate">{lead.name}</h3>
-              <p className="text-sm text-white/50 truncate">{lead.location}</p>
-              <p className="text-xs text-white/30 truncate mt-1">{lead.site || "No website"}</p>
+            <GlassCard key={lead._id} className="p-6 cursor-pointer hover:border-primary/50 transition-all" onClick={() => checkAndSetAudit(lead)}>
+              <FileText className="w-10 h-10 text-primary mb-2" />
+              <h3 className="text-lg font-semibold text-foreground truncate">{lead.name}</h3>
+              <p className="text-sm text-muted-foreground truncate">{lead.location}</p>
+              <p className="text-xs text-muted-foreground/70 truncate mt-1">{lead.site || "No website"}</p>
             </GlassCard>
           ))}
         </div>
@@ -201,21 +201,21 @@ ${audit.recommendations.map((rec, i) => `${i+1}. ${rec}`).join('\n')}
           Back
         </GlowButton>
         <div>
-          <h1 className="text-2xl font-bold text-white">{selectedLead.name}</h1>
-          <p className="text-sm text-white/50">{selectedLead.location}</p>
+          <h1 className="text-2xl font-bold text-foreground">{selectedLead.name}</h1>
+          <p className="text-sm text-muted-foreground">{selectedLead.location}</p>
         </div>
       </div>
 
       {auditLoading ? (
         <GlassCard className="p-8 text-center">
           <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-purple-500 mx-auto mb-4"></div>
-          <h3 className="text-xl font-semibold text-white">Loading...</h3>
+          <h3 className="text-xl font-semibold text-foreground">Loading...</h3>
         </GlassCard>
       ) : !selectedAudit ? (
         <GlassCard className="p-8 text-center">
-          <FileText className="w-16 h-16 text-purple-400 mx-auto mb-4" />
-          <h3 className="text-xl font-semibold text-white mb-2">Ready to Audit</h3>
-          <p className="text-white/50 mb-6">Website: {selectedLead.site || "N/A"}</p>
+          <FileText className="w-16 h-16 text-primary mx-auto mb-4" />
+          <h3 className="text-xl font-semibold text-foreground mb-2">Ready to Audit</h3>
+          <p className="text-muted-foreground mb-6">Website: {selectedLead.site || "N/A"}</p>
           <GlowButton onClick={() => handleRunAudit(selectedLead)} disabled={auditLoading || !selectedLead.site || selectedLead.site === "N/A"}>
             {auditLoading ? (
               <>
@@ -232,8 +232,8 @@ ${audit.recommendations.map((rec, i) => `${i+1}. ${rec}`).join('\n')}
           <GlassCard className="p-6">
             <div className="flex justify-between items-start mb-6">
               <div>
-                <h3 className="text-xl font-semibold text-white mb-1">Audit Results</h3>
-                <p className="text-sm text-white/50">Generated {new Date(selectedAudit.createdAt).toLocaleString()}</p>
+                <h3 className="text-xl font-semibold text-foreground mb-1">Audit Results</h3>
+                <p className="text-sm text-muted-foreground">Generated {new Date(selectedAudit.createdAt).toLocaleString()}</p>
               </div>
               <div className="flex gap-2">
                 <GlowButton variant="ghost" onClick={() => handleRunAudit(selectedLead, true)} disabled={auditLoading} className="flex items-center gap-2">
@@ -255,10 +255,10 @@ ${audit.recommendations.map((rec, i) => `${i+1}. ${rec}`).join('\n')}
                 { label: "Mobile", value: selectedAudit.mobile, color: "from-purple-500 to-violet-500" },
                 { label: "Security", value: selectedAudit.security, color: "from-orange-500 to-red-500" },
               ].map((score) => (
-                <div key={score.label} className="p-4 rounded-xl bg-white/5 border border-white/10">
-                  <p className="text-white/50 text-sm mb-2">{score.label}</p>
-                  <div className="text-3xl font-bold text-white">{score.value}<span className="text-lg text-white/50">/100</span></div>
-                  <div className="mt-2 h-2 rounded-full bg-white/10 overflow-hidden">
+                <div key={score.label} className="p-4 rounded-xl bg-input-background border border-border">
+                  <p className="text-muted-foreground text-sm mb-2">{score.label}</p>
+                  <div className="text-3xl font-bold text-foreground">{score.value}<span className="text-lg text-muted-foreground">/100</span></div>
+                  <div className="mt-2 h-2 rounded-full bg-secondary overflow-hidden">
                     <div className={`h-full bg-gradient-to-r ${score.color}`} style={{ width: `${score.value}%` }} />
                   </div>
                 </div>
@@ -267,13 +267,13 @@ ${audit.recommendations.map((rec, i) => `${i+1}. ${rec}`).join('\n')}
 
             {/* Issues */}
             <div className="mb-8">
-              <h4 className="text-lg font-semibold text-white mb-4 flex items-center gap-2">
-                <CheckCircle className="w-5 h-5 text-amber-400" />
+              <h4 className="text-lg font-semibold text-foreground mb-4 flex items-center gap-2">
+                <CheckCircle className="w-5 h-5 text-amber-600 dark:text-amber-400" />
                 Issues Found
               </h4>
               <div className="space-y-2">
                 {selectedAudit.issues.map((issue, i) => (
-                  <div key={i} className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-200 text-sm">
+                  <div key={i} className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-800 dark:text-amber-200 text-sm">
                     {issue}
                   </div>
                 ))}
@@ -282,13 +282,13 @@ ${audit.recommendations.map((rec, i) => `${i+1}. ${rec}`).join('\n')}
 
             {/* Recommendations */}
             <div>
-              <h4 className="text-lg font-semibold text-white mb-4 flex items-center gap-2">
-                <CheckCircle className="w-5 h-5 text-cyan-400" />
+              <h4 className="text-lg font-semibold text-foreground mb-4 flex items-center gap-2">
+                <CheckCircle className="w-5 h-5 text-cyan-600 dark:text-cyan-400" />
                 Recommendations
               </h4>
               <div className="space-y-2">
                 {selectedAudit.recommendations.map((rec, i) => (
-                  <div key={i} className="p-3 rounded-lg bg-cyan-500/10 border border-cyan-500/20 text-cyan-200 text-sm">
+                  <div key={i} className="p-3 rounded-lg bg-cyan-500/10 border border-cyan-500/20 text-cyan-800 dark:text-cyan-200 text-sm">
                     {rec}
                   </div>
                 ))}

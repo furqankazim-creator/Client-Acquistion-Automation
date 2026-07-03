@@ -8,15 +8,15 @@ export default function ScraperView() {
   const [searchQuery, setSearchQuery] = useState("");
   const [location, setLocation] = useState("");
   const [isScraping, setIsScraping] = useState(false);
-  const [isSendingToN8n, setIsSendingToN8n] = useState(false);
+  // const [isSendingToN8n, setIsSendingToN8n] = useState(false); // n8n - commented out
   const [allResults, setAllResults] = useState([]);
   const [filteredResults, setFilteredResults] = useState([]);
   const [showAll, setShowAll] = useState(false);
   const [showSuccess, setShowSuccess] = useState(false);
   const [dataSource, setDataSource] = useState('');
-  const [webhookUrl, setWebhookUrl] = useState(() => {
-    return localStorage.getItem('n8n_webhook_url') || '';
-  });
+  // const [webhookUrl, setWebhookUrl] = useState(() => {  // n8n - commented out
+  //   return localStorage.getItem('n8n_webhook_url') || '';
+  // });
   const [showFilterModal, setShowFilterModal] = useState(false);
   const [filterType, setFilterType] = useState('');
   const [minRating, setMinRating] = useState(0);
@@ -29,10 +29,13 @@ export default function ScraperView() {
   const applyFilters = () => {
     let filtered = [...allResults];
     if (filterType) {
-      filtered = filtered.filter(lead => 
-        lead.type?.toLowerCase().includes(filterType.toLowerCase()) || 
-        lead.keyword?.toLowerCase().includes(filterType.toLowerCase())
-      );
+      filtered = filtered.filter(lead => {
+        const name = (lead.name || '').toLowerCase();
+        const type = (lead.type || '').toLowerCase();
+        const keyword = (lead.keyword || '').toLowerCase();
+        const searchTerm = filterType.toLowerCase();
+        return name.includes(searchTerm) || type.includes(searchTerm) || keyword.includes(searchTerm);
+      });
     }
     if (minRating > 0) {
       filtered = filtered.filter(lead => (lead.rating || 0) >= minRating);
@@ -114,10 +117,10 @@ export default function ScraperView() {
     }
   }, []);
 
-  // Save webhook URL to localStorage when it changes
-  useEffect(() => {
-    localStorage.setItem('n8n_webhook_url', webhookUrl);
-  }, [webhookUrl]);
+  // Save webhook URL to localStorage when it changes - n8n commented out
+  // useEffect(() => {
+  //   localStorage.setItem('n8n_webhook_url', webhookUrl);
+  // }, [webhookUrl]);
 
   const handleScrape = async () => {
     setIsScraping(true);
@@ -125,7 +128,7 @@ export default function ScraperView() {
     setShowAll(false);
     try {
       console.log('🔍 Starting scrape with query:', searchQuery, 'location:', location);
-      const response = await scraperAPI.scrapeLeads(searchQuery, location, webhookUrl);
+      const response = await scraperAPI.scrapeLeads(searchQuery, location); // Removed webhookUrl parameter
       console.log('✅ Scrape response received:', response);
       console.log('📊 Leads data:', response.data.leads);
       
@@ -170,6 +173,7 @@ export default function ScraperView() {
     }
   };
 
+  /* ========== n8n SEND FUNCTION - COMMENTED OUT ==========
   const sendToN8n = async () => {
     if (!webhookUrl) {
       alert('Please enter an n8n webhook URL first!');
@@ -206,37 +210,32 @@ export default function ScraperView() {
       setIsSendingToN8n(false);
     }
   };
+  ========== END n8n SEND FUNCTION ========== */
 
   return (
     <div className="p-6 space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-white" style={{ fontFamily: "Orbitron, sans-serif" }}>
+          <h1 className="text-xl font-bold text-foreground" style={{ fontFamily: "Orbitron, sans-serif" }}>
             Scraper Dashboard
           </h1>
-          <p className="text-sm text-white/40 mt-0.5">
+          <p className="text-sm text-muted-foreground mt-0.5">
             Scrape leads from Google Maps, LinkedIn, and directories
           </p>
         </div>
       </div>
 
       {/* Info Box for Real Data Setup */}
-      <div className="p-4 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-400">
-        <h3 className="text-sm font-semibold mb-1">📊 How to get REAL Data:</h3>
-        <ol className="text-xs space-y-1 text-amber-300/90">
-          <li>1. Get a free API key from <a href="https://serpapi.com" target="_blank" rel="noopener noreferrer" className="underline hover:text-amber-200">serpapi.com</a></li>
-          <li>2. Open the <code className="bg-black/30 px-1.5 py-0.5 rounded text-xs">backend/.env</code> file and add your SERP_API_KEY</li>
-        </ol>
-      </div>
+      
 
       <AnimatePresence>
         {showSuccess && (
           <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
-            className="flex items-center gap-3 p-4 rounded-xl bg-green-500/10 border border-green-500/30 text-green-400">
+            className="flex items-center gap-3 p-4 rounded-xl bg-green-500/10 border border-green-500/30 text-green-700 dark:text-green-400">
             <CheckCircle className="w-5 h-5" />
             <div>
               <span className="text-sm font-semibold">{allResults.length} leads scraped & saved to Leads + CRM!</span>
-              <p className="text-xs text-green-400/70 mt-0.5">🤖 AI audits running in background — scores will update automatically.</p>
+              <p className="text-xs text-green-600 dark:text-green-400/70 mt-0.5">🤖 AI audits running in background — scores will update automatically.</p>
             </div>
           </motion.div>
         )}
@@ -245,21 +244,21 @@ export default function ScraperView() {
       <GlassCard className="p-6">
         <div className="grid md:grid-cols-4 gap-4 mb-4">
           <div className="md:col-span-2">
-            <label className="text-xs text-white/50 mb-2 block">Search Query (e.g., restaurant, gym, agency)</label>
-            <div className="flex items-center gap-2 bg-white/5 border border-white/10 rounded-xl px-4 py-3 focus-within:border-purple-500/50">
-              <Search className="w-4 h-4 text-white/40" />
+            <label className="text-xs text-muted-foreground mb-2 block">Search Query (e.g., restaurant, gym, agency)</label>
+            <div className="flex items-center gap-2 bg-input-background border border-border rounded-xl px-4 py-3 focus-within:border-primary/50">
+              <Search className="w-4 h-4 text-muted-foreground" />
               <input type="text" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="e.g., restaurants in New York"
-                className="bg-transparent w-full text-white text-sm outline-none" />
+                className="bg-transparent w-full text-foreground text-sm outline-none" />
             </div>
           </div>
           <div className="md:col-span-1">
-            <label className="text-xs text-white/50 mb-2 block">Location</label>
-            <div className="flex items-center gap-2 bg-white/5 border border-white/10 rounded-xl px-4 py-3 focus-within:border-purple-500/50">
-              <MapPin className="w-4 h-4 text-white/40" />
+            <label className="text-xs text-muted-foreground mb-2 block">Location</label>
+            <div className="flex items-center gap-2 bg-input-background border border-border rounded-xl px-4 py-3 focus-within:border-primary/50">
+              <MapPin className="w-4 h-4 text-muted-foreground" />
               <input type="text" value={location} onChange={(e) => setLocation(e.target.value)}
                 placeholder="City, State"
-                className="bg-transparent w-full text-white text-sm outline-none" />
+                className="bg-transparent w-full text-foreground text-sm outline-none" />
             </div>
           </div>
           <div className="flex items-end">
@@ -273,29 +272,30 @@ export default function ScraperView() {
           </div>
         </div>
 
+        {/* ========== n8n INTEGRATION SECTION - COMMENTED OUT ==========
         <div className="mb-6 bg-gradient-to-br from-pink-500/10 to-purple-500/10 border border-pink-500/30 rounded-xl p-5">
           <div className="flex items-center gap-3 mb-4">
             <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-pink-500 to-purple-500 flex items-center justify-center">
-              <svg className="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <svg className="w-5 h-5 text-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <path d="M18 3v4m-4-4v4M6 21v-4m4 4v-4M6 7h12a2 2 0 012 2v8a2 2 0 01-2 2H6a2 2 0 01-2-2V9a2 2 0 012-2z" />
               </svg>
             </div>
             <div>
-              <h3 className="text-lg font-bold text-white" style={{ fontFamily: 'Orbitron, sans-serif' }}>n8n INTEGRATION</h3>
+              <h3 className="text-lg font-bold text-foreground" style={{ fontFamily: 'Orbitron, sans-serif' }}>n8n INTEGRATION</h3>
               <p className="text-xs text-pink-300/80">Automate your lead outreach workflows</p>
             </div>
           </div>
 
           <div className="space-y-4">
             <div>
-              <label className="text-xs text-white/60 mb-2 block flex items-center gap-2">
+              <label className="text-xs text-muted-foreground mb-2 block flex items-center gap-2">
                 <Globe className="w-3.5 h-3.5" /> Webhook URL
               </label>
-              <div className="flex items-center gap-2 bg-white/5 border border-white/10 rounded-xl px-4 py-3 focus-within:border-pink-500/50">
+              <div className="flex items-center gap-2 bg-input-background border border-border rounded-xl px-4 py-3 focus-within:border-pink-500/50">
                 <Link2 className="w-4 h-4 text-pink-400/70" />
                 <input type="url" value={webhookUrl} onChange={(e) => setWebhookUrl(e.target.value)}
                   placeholder="https://your-n8n-domain.com/webhook-test/"
-                  className="bg-transparent w-full text-white text-sm outline-none placeholder:text-white/20" />
+                  className="bg-transparent w-full text-foreground text-sm outline-none placeholder:text-muted-foreground/50" />
               </div>
             </div>
 
@@ -320,11 +320,12 @@ export default function ScraperView() {
             </button>
           </div>
         </div>
+        ========== END n8n INTEGRATION SECTION ========== */}
 
         <div className="flex gap-3 mb-6 flex-wrap">
-          <GlowButton variant="ghost" className="text-xs py-1.5 px-3" onClick={() => setShowFilterModal(true)}>
+          {/* <GlowButton variant="ghost" className="text-xs py-1.5 px-3" onClick={() => setShowFilterModal(true)}>
             <Filter className="w-3.5 h-3.5 mr-1.5" /> Filter Results
-          </GlowButton>
+          </GlowButton> */}
           <GlowButton variant="ghost" className="text-xs py-1.5 px-3" onClick={exportToCSV}>
             <Download className="w-3.5 h-3.5 mr-1.5" /> Export to CSV
           </GlowButton>
@@ -341,33 +342,33 @@ export default function ScraperView() {
         {/* Filter Modal */}
         <AnimatePresence>
           {showFilterModal && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
+            <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 dark:bg-black/60 backdrop-blur-md">
               <motion.div
-                initial={{ opacity: 0, scale: 0.95 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.95 }}
-                className="w-full max-w-md"
+                initial={{ opacity: 0, scale: 0.9, y: 20 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.9, y: 20 }}
+                className="w-full max-w-md mx-4"
               >
                 <GlassCard className="p-6">
                   <div className="flex justify-between items-center mb-4">
-                    <h3 className="text-lg font-semibold text-white">Filter Leads</h3>
-                    <button onClick={() => setShowFilterModal(false)} className="text-white/60 hover:text-white">
+                    <h3 className="text-lg font-semibold text-foreground">Filter Leads</h3>
+                    <button onClick={() => setShowFilterModal(false)} className="text-muted-foreground hover:text-foreground transition-colors">
                       <X className="w-5 h-5" />
                     </button>
                   </div>
                   <div className="space-y-4">
                     <div>
-                      <label className="text-xs text-white/60 mb-1 block">Type / Keyword</label>
+                      <label className="text-xs text-muted-foreground mb-2 block font-medium">Type / Keyword</label>
                       <input
                         type="text"
                         value={filterType}
                         onChange={(e) => setFilterType(e.target.value)}
-                        className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-2 text-white text-sm outline-none focus:border-purple-500/50"
+                        className="w-full bg-input-background border border-border rounded-xl px-4 py-2.5 text-foreground text-sm outline-none focus:border-primary/50 focus:ring-2 focus:ring-primary/10 transition-all placeholder:text-muted-foreground"
                         placeholder="e.g., gym, restaurant"
                       />
                     </div>
                     <div>
-                      <label className="text-xs text-white/60 mb-1 block">Minimum Rating (0-5)</label>
+                      <label className="text-xs text-muted-foreground mb-2 block font-medium">Minimum Rating (0-5)</label>
                       <input
                         type="number"
                         min="0"
@@ -375,26 +376,27 @@ export default function ScraperView() {
                         step="0.1"
                         value={minRating}
                         onChange={(e) => setMinRating(parseFloat(e.target.value) || 0)}
-                        className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-2 text-white text-sm outline-none focus:border-purple-500/50"
+                        className="w-full bg-input-background border border-border rounded-xl px-4 py-2.5 text-foreground text-sm outline-none focus:border-primary/50 focus:ring-2 focus:ring-primary/10 transition-all placeholder:text-muted-foreground"
                         placeholder="0"
                       />
                     </div>
                     <div>
-                      <label className="text-xs text-white/60 mb-1 block">Minimum Reviews</label>
+                      <label className="text-xs text-muted-foreground mb-2 block font-medium">Minimum Reviews</label>
                       <input
                         type="number"
                         min="0"
                         value={minReviews}
                         onChange={(e) => setMinReviews(parseInt(e.target.value) || 0)}
-                        className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-2 text-white text-sm outline-none focus:border-purple-500/50"
+                        className="w-full bg-input-background border border-border rounded-xl px-4 py-2.5 text-foreground text-sm outline-none focus:border-primary/50 focus:ring-2 focus:ring-primary/10 transition-all placeholder:text-muted-foreground"
                         placeholder="0"
                       />
                     </div>
-                    <div className="flex gap-2 pt-2">
-                      <GlowButton variant="ghost" onClick={resetFilters} className="flex-1 justify-center">
+                    <div className="flex gap-3 pt-4 border-t border-border mt-2">
+                      <GlowButton variant="ghost" onClick={resetFilters} className="flex-1 justify-center text-sm">
                         Reset
                       </GlowButton>
-                      <GlowButton onClick={applyFilters} className="flex-1 justify-center">
+                      <GlowButton onClick={applyFilters} className="flex-1 justify-center text-sm">
+                        <Filter className="w-4 h-4 mr-1.5" />
                         Apply Filters
                       </GlowButton>
                     </div>
@@ -408,14 +410,14 @@ export default function ScraperView() {
         <div className="overflow-x-auto">
           <table className="w-full text-sm table-fixed">
             <thead>
-              <tr className="border-b border-white/8">
-                <th className="px-4 py-3 text-left text-xs text-white/40 font-medium w-1/3">Business Name</th>
-                <th className="px-4 py-3 text-left text-xs text-white/40 font-medium w-1/6">Type</th>
-                <th className="px-4 py-3 text-left text-xs text-white/40 font-medium w-1/6">Location</th>
-                <th className="px-4 py-3 text-left text-xs text-white/40 font-medium w-1/6">Phone</th>
-                <th className="px-4 py-3 text-left text-xs text-white/40 font-medium w-1/6">Email</th>
-                <th className="px-4 py-3 text-left text-xs text-white/40 font-medium w-1/12">Rating</th>
-                <th className="px-4 py-3 text-left text-xs text-white/40 font-medium w-1/6 text-right">Actions</th>
+              <tr className="border-b border-border bg-secondary/30">
+                <th className="px-4 py-3 text-left text-xs text-muted-foreground font-medium w-1/3">Business Name</th>
+                <th className="px-4 py-3 text-left text-xs text-muted-foreground font-medium w-1/6">Type</th>
+                <th className="px-4 py-3 text-left text-xs text-muted-foreground font-medium w-1/6">Location</th>
+                <th className="px-4 py-3 text-left text-xs text-muted-foreground font-medium w-1/6">Phone</th>
+                <th className="px-4 py-3 text-left text-xs text-muted-foreground font-medium w-1/6">Email</th>
+                <th className="px-4 py-3 text-left text-xs text-muted-foreground font-medium w-1/12">Rating</th>
+                <th className="px-4 py-3 text-left text-xs text-muted-foreground font-medium w-1/6 text-right">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -426,19 +428,19 @@ export default function ScraperView() {
                     initial={{ opacity: 0, x: -20 }}
                     animate={{ opacity: 1, x: 0 }}
                     transition={{ delay: i * 0.05 }}
-                    className="border-b border-white/5 hover:bg-purple-500/5 transition-colors group"
+                    className="border-b border-border hover:bg-secondary/50 transition-colors group"
                   >
-                    <td className="px-4 py-3 font-semibold text-white align-top">
+                    <td className="px-4 py-3 font-semibold text-foreground align-top">
                       <div className="flex items-start gap-2">
-                        <Globe className="w-3.5 h-3.5 text-purple-400 flex-shrink-0 mt-0.5" />
+                        <Globe className="w-3.5 h-3.5 text-primary flex-shrink-0 mt-0.5" />
                         <div className="flex-1 min-w-0">
                           <span className="break-words whitespace-pre-wrap">{lead.name}</span>
                         </div>
                       </div>
                     </td>
-                    <td className="px-4 py-3 text-white/60 align-top break-words whitespace-pre-wrap">{lead.type}</td>
-                    <td className="px-4 py-3 text-white/60 text-sm align-top break-words whitespace-pre-wrap">{lead.location}</td>
-                    <td className="px-4 py-3 text-white/70 text-sm align-top">
+                    <td className="px-4 py-3 text-muted-foreground align-top break-words whitespace-pre-wrap">{lead.type}</td>
+                    <td className="px-4 py-3 text-muted-foreground text-sm align-top break-words whitespace-pre-wrap">{lead.location}</td>
+                    <td className="px-4 py-3 text-foreground/90 text-sm align-top">
                       <div className="flex items-start gap-1.5">
                         <Phone className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" />
                         <div className="flex-1 min-w-0">
@@ -446,7 +448,7 @@ export default function ScraperView() {
                         </div>
                       </div>
                     </td>
-                    <td className="px-4 py-3 text-white/70 text-sm align-top">
+                    <td className="px-4 py-3 text-foreground/90 text-sm align-top">
                       <div className="flex items-start gap-1.5">
                         <Mail className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" />
                         <div className="flex-1 min-w-0">
@@ -455,14 +457,14 @@ export default function ScraperView() {
                       </div>
                     </td>
                     <td className="px-4 py-3">
-                      <span className="text-yellow-400 font-semibold">★ {lead.rating} ({lead.reviews})</span>
+                      <span className="text-yellow-700 dark:text-yellow-400 font-semibold">★ {lead.rating} ({lead.reviews})</span>
                     </td>
                     <td className="px-4 py-3 text-right">
                       <div className="flex gap-2 justify-end">
-                        <button className="text-xs px-4 py-1.5 rounded-lg bg-purple-500/10 text-purple-400 border border-purple-500/20 hover:bg-purple-500/20 transition-colors">
+                        <button className="text-xs px-4 py-1.5 rounded-lg bg-primary/10 text-primary border border-primary/20 hover:bg-primary/20 transition-colors">
                           View
                         </button>
-                        <span className="text-xs px-4 py-1.5 rounded-lg bg-green-500/10 text-green-400 border border-green-500/20 flex items-center gap-1.5">
+                        <span className="text-xs px-4 py-1.5 rounded-lg bg-green-500/10 text-green-700 dark:text-green-400 border border-green-500/20 flex items-center gap-1.5">
                           <Check className="w-3.5 h-3.5" /> Auto-saved
                         </span>
                       </div>
@@ -471,7 +473,7 @@ export default function ScraperView() {
                 ))
               ) : (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-white/40 text-sm">
+                  <td colSpan={7} className="py-12 text-center text-muted-foreground text-sm">
                     No scraped leads yet. Enter a search query above and click "Start Scraping"!
                   </td>
                 </tr>

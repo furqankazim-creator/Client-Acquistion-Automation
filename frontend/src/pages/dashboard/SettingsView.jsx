@@ -66,15 +66,15 @@ export default function SettingsView() {
     }
   };
 
-  const inputClass = "w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-white text-sm outline-none focus:border-purple-500/50 transition-colors";
+  const inputClass = "w-full bg-input-background border border-border rounded-xl px-3 py-2 text-foreground text-sm outline-none focus:border-primary/50 transition-colors";
 
   const Msg = ({ msg }) => {
     if (!msg) return null;
     return (
       <div className={`flex items-center gap-2 text-xs px-3 py-2 rounded-lg border ${
         msg.type === "success"
-          ? "bg-green-500/10 border-green-500/30 text-green-400"
-          : "bg-red-500/10 border-red-500/30 text-red-400"
+          ? "bg-green-500/10 border-green-500/30 text-green-700 dark:text-green-400"
+          : "bg-red-500/10 border-red-500/30 text-red-700 dark:text-red-400"
       }`}>
         {msg.type === "success"
           ? <CheckCircle className="w-3.5 h-3.5 shrink-0" />
@@ -87,20 +87,20 @@ export default function SettingsView() {
   return (
     <div className="p-6 space-y-6">
       <div>
-        <h1 className="text-xl font-bold text-white" style={{ fontFamily: "Orbitron, sans-serif" }}>Settings</h1>
-        <p className="text-sm text-white/40 mt-0.5">Manage your account details</p>
+        <h1 className="text-xl font-bold text-foreground" style={{ fontFamily: "Orbitron, sans-serif" }}>Settings</h1>
+        <p className="text-sm text-muted-foreground mt-0.5">Manage your account details</p>
       </div>
 
       <div className="grid md:grid-cols-2 gap-6">
 
         {/* ── Profile ─────────────────────────────────────────────── */}
         <GlassCard className="p-5">
-          <h3 className="font-semibold text-white mb-4 flex items-center gap-2">
-            <User className="w-4 h-4 text-purple-400" /> Profile
+          <h3 className="font-semibold text-foreground mb-4 flex items-center gap-2">
+            <User className="w-4 h-4 text-primary" /> Profile
           </h3>
           <div className="space-y-4">
             <div>
-              <label className="text-xs text-white/50 block mb-1">Full Name</label>
+              <label className="text-xs text-muted-foreground block mb-1">Full Name</label>
               <input
                 value={name}
                 onChange={e => setName(e.target.value)}
@@ -109,7 +109,7 @@ export default function SettingsView() {
               />
             </div>
             <div>
-              <label className="text-xs text-white/50 block mb-1">Email</label>
+              <label className="text-xs text-muted-foreground block mb-1">Email</label>
               <input
                 value={email}
                 onChange={e => setEmail(e.target.value)}
@@ -131,12 +131,12 @@ export default function SettingsView() {
 
         {/* ── Password ─────────────────────────────────────────────── */}
         <GlassCard className="p-5">
-          <h3 className="font-semibold text-white mb-4 flex items-center gap-2">
-            <Shield className="w-4 h-4 text-cyan-400" /> Security
+          <h3 className="font-semibold text-foreground mb-4 flex items-center gap-2">
+            <Shield className="w-4 h-4 text-cyan-600 dark:text-cyan-400" /> Security
           </h3>
           <div className="space-y-4">
             <div>
-              <label className="text-xs text-white/50 block mb-1">Current Password</label>
+              <label className="text-xs text-muted-foreground block mb-1">Current Password</label>
               <input
                 type="password"
                 value={currentPassword}
@@ -146,7 +146,7 @@ export default function SettingsView() {
               />
             </div>
             <div>
-              <label className="text-xs text-white/50 block mb-1">New Password</label>
+              <label className="text-xs text-muted-foreground block mb-1">New Password</label>
               <input
                 type="password"
                 value={newPassword}
@@ -156,7 +156,7 @@ export default function SettingsView() {
               />
             </div>
             <div>
-              <label className="text-xs text-white/50 block mb-1">Confirm New Password</label>
+              <label className="text-xs text-muted-foreground block mb-1">Confirm New Password</label>
               <input
                 type="password"
                 value={confirmPassword}

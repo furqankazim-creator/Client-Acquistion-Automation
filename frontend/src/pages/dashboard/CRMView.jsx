@@ -15,10 +15,10 @@ function ScoreBar({ label, value, color }) {
   return (
     <div>
       <div className="flex justify-between text-xs mb-1">
-        <span className="text-white/60">{label}</span>
+        <span className="text-muted-foreground">{label}</span>
         <span className="font-mono font-bold" style={{ color }}>{value}/100</span>
       </div>
-      <div className="w-full bg-white/5 rounded-full h-2">
+      <div className="w-full bg-secondary rounded-full h-2">
         <div className="h-2 rounded-full transition-all duration-700" style={{ width: `${value}%`, background: color }} />
       </div>
     </div>
@@ -27,10 +27,10 @@ function ScoreBar({ label, value, color }) {
 
 function StatusBadge({ status, score }) {
   const cfg = score >= 80
-    ? { cls: "bg-green-500/20 text-green-400 border-green-500/30",  label: "Hot"  }
+    ? { cls: "bg-green-500/30 text-green-700 dark:text-green-400 border-green-500/40 dark:border-green-500/30",  label: "Hot"  }
     : score >= 60
-    ? { cls: "bg-yellow-500/20 text-yellow-400 border-yellow-500/30", label: "Warm" }
-    : { cls: "bg-red-500/20 text-red-400 border-red-500/30",         label: "Cold" };
+    ? { cls: "bg-yellow-500/30 text-yellow-700 dark:text-yellow-400 border-yellow-500/40 dark:border-yellow-500/30", label: "Warm" }
+    : { cls: "bg-red-500/30 text-red-700 dark:text-red-400 border-red-500/40 dark:border-red-500/30",         label: "Cold" };
   return (
     <span className={`text-xs font-mono font-bold px-2 py-0.5 rounded-full border ${cfg.cls}`}>
       {cfg.label} {score > 0 ? score : ""}
@@ -70,8 +70,8 @@ export default function CRMView() {
   if (loading) {
     return (
       <div className="p-6 flex items-center justify-center min-h-[60vh]">
-        <div className="flex flex-col items-center gap-3 text-white/40">
-          <Loader2 className="w-8 h-8 animate-spin text-purple-500" />
+        <div className="flex flex-col items-center gap-3 text-muted-foreground">
+          <Loader2 className="w-8 h-8 animate-spin text-primary" />
           <span className="text-sm">Loading CRM…</span>
         </div>
       </div>
@@ -89,12 +89,12 @@ export default function CRMView() {
     return (
       <div className="p-6 space-y-6">
         {/* Breadcrumb */}
-        <div className="flex items-center gap-2 text-sm text-white/40">
-          <button onClick={() => { setSelectedClient(null); }} className="hover:text-white transition-colors flex items-center gap-1">
+        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+          <button onClick={() => { setSelectedClient(null); }} className="hover:text-foreground transition-colors flex items-center gap-1">
             <ArrowLeft className="w-4 h-4" /> {selectedFolder}
           </button>
           <span>/</span>
-          <span className="text-white/70">{c.name}</span>
+          <span className="text-foreground/85">{c.name}</span>
         </div>
 
         {/* Header card */}
@@ -102,20 +102,20 @@ export default function CRMView() {
           <div className="flex items-start justify-between gap-4">
             <div className="flex items-start gap-4">
               <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-purple-500/30 to-violet-600/20 border border-purple-500/30 flex items-center justify-center shrink-0">
-                <Building2 className="w-7 h-7 text-purple-400" />
+                <Building2 className="w-7 h-7 text-primary" />
               </div>
               <div>
-                <h1 className="text-2xl font-bold text-white">{c.name}</h1>
-                <p className="text-sm text-white/50 mt-1">{c.type} · {c.keyword}</p>
+                <h1 className="text-2xl font-bold text-foreground">{c.name}</h1>
+                <p className="text-sm text-muted-foreground mt-1">{c.type} · {c.keyword}</p>
                 <div className="flex items-center gap-2 mt-2">
                   <StatusBadge status={c.status} score={avgScore} />
                   {c.followUpSent && (
-                    <span className="text-xs px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-400 border border-blue-500/20">
+                    <span className="text-xs px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-700 dark:text-blue-400 border border-blue-500/20">
                       Follow-up Sent
                     </span>
                   )}
                   {c.meetingBooked && (
-                    <span className="text-xs px-2 py-0.5 rounded-full bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">
+                    <span className="text-xs px-2 py-0.5 rounded-full bg-cyan-500/10 text-cyan-700 dark:text-cyan-400 border border-cyan-500/20">
                       Meeting Booked
                     </span>
                   )}
@@ -125,7 +125,7 @@ export default function CRMView() {
             {c.site && c.site !== "N/A" && (
               <a href={c.site.startsWith("http") ? c.site : `https://${c.site}`}
                 target="_blank" rel="noopener noreferrer"
-                className="flex items-center gap-1.5 text-xs text-purple-400 hover:text-purple-300 transition-colors border border-purple-500/30 rounded-lg px-3 py-2">
+                className="flex items-center gap-1.5 text-xs text-primary hover:text-purple-300 transition-colors border border-purple-500/30 rounded-lg px-3 py-2">
                 <ExternalLink className="w-3.5 h-3.5" /> Visit Site
               </a>
             )}
@@ -135,8 +135,8 @@ export default function CRMView() {
         <div className="grid lg:grid-cols-2 gap-6">
           {/* Contact Details */}
           <GlassCard className="p-5">
-            <h3 className="font-semibold text-white mb-4 flex items-center gap-2">
-              <Users className="w-4 h-4 text-purple-400" /> Contact Details
+            <h3 className="font-semibold text-foreground mb-4 flex items-center gap-2">
+              <Users className="w-4 h-4 text-primary" /> Contact Details
             </h3>
             <div className="space-y-3">
               {[
@@ -151,8 +151,8 @@ export default function CRMView() {
                 <div key={row.label} className="flex items-start gap-3">
                   <row.icon className="w-4 h-4 text-purple-400/70 mt-0.5 shrink-0" />
                   <div>
-                    <div className="text-xs text-white/40">{row.label}</div>
-                    <div className="text-sm text-white/80 break-all">{row.value}</div>
+                    <div className="text-xs text-muted-foreground">{row.label}</div>
+                    <div className="text-sm text-foreground/90 break-all">{row.value}</div>
                   </div>
                 </div>
               ))}
@@ -160,8 +160,8 @@ export default function CRMView() {
                 <div className="flex items-start gap-3">
                   <Star className="w-4 h-4 text-yellow-400/70 mt-0.5 shrink-0" />
                   <div>
-                    <div className="text-xs text-white/40">Rating</div>
-                    <div className="text-sm text-white/80">{c.rating} ★ ({c.reviews} reviews)</div>
+                    <div className="text-xs text-muted-foreground">Rating</div>
+                    <div className="text-sm text-foreground/90">{c.rating} ★ ({c.reviews} reviews)</div>
                   </div>
                 </div>
               )}
@@ -170,11 +170,11 @@ export default function CRMView() {
 
           {/* Audit Report */}
           <GlassCard className="p-5">
-            <h3 className="font-semibold text-white mb-4 flex items-center gap-2">
-              <TrendingUp className="w-4 h-4 text-cyan-400" /> Website Audit Report
+            <h3 className="font-semibold text-foreground mb-4 flex items-center gap-2">
+              <TrendingUp className="w-4 h-4 text-cyan-600 dark:text-cyan-400" /> Website Audit Report
             </h3>
             {!audit ? (
-              <div className="flex flex-col items-center justify-center py-8 text-white/20 text-sm gap-2">
+              <div className="flex flex-col items-center justify-center py-8 text-muted-foreground/50 text-sm gap-2">
                 <AlertTriangle className="w-8 h-8" />
                 No audit done yet
               </div>
@@ -184,9 +184,9 @@ export default function CRMView() {
                 <ScoreBar label="SEO"      value={audit.seo}      color="#06B6D4" />
                 <ScoreBar label="Mobile"   value={audit.mobile}   color="#10B981" />
                 <ScoreBar label="Security" value={audit.security} color="#F59E0B" />
-                <div className="pt-2 border-t border-white/10 flex items-center justify-between text-xs">
-                  <span className="text-white/40">Overall Score</span>
-                  <span className="font-mono font-bold text-white text-base">{avgScore}/100</span>
+                <div className="pt-2 border-t border-border flex items-center justify-between text-xs">
+                  <span className="text-muted-foreground">Overall Score</span>
+                  <span className="font-mono font-bold text-foreground text-base">{avgScore}/100</span>
                 </div>
               </div>
             )}
@@ -197,15 +197,15 @@ export default function CRMView() {
         {audit && (
           <div className="grid lg:grid-cols-2 gap-6">
             <GlassCard className="p-5">
-              <h3 className="font-semibold text-white mb-4 flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 text-amber-400" /> Issues Found
+              <h3 className="font-semibold text-foreground mb-4 flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400" /> Issues Found
               </h3>
               {audit.issues.length === 0 ? (
-                <p className="text-sm text-white/30">No issues found</p>
+                <p className="text-sm text-muted-foreground">No issues found</p>
               ) : (
                 <div className="space-y-2">
                   {audit.issues.map((issue, i) => (
-                    <div key={i} className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-200 text-sm">
+                    <div key={i} className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-800 dark:text-amber-200 text-sm">
                       {issue}
                     </div>
                   ))}
@@ -214,15 +214,15 @@ export default function CRMView() {
             </GlassCard>
 
             <GlassCard className="p-5">
-              <h3 className="font-semibold text-white mb-4 flex items-center gap-2">
-                <Lightbulb className="w-4 h-4 text-cyan-400" /> Recommendations
+              <h3 className="font-semibold text-foreground mb-4 flex items-center gap-2">
+                <Lightbulb className="w-4 h-4 text-cyan-600 dark:text-cyan-400" /> Recommendations
               </h3>
               {audit.recommendations.length === 0 ? (
-                <p className="text-sm text-white/30">No recommendations</p>
+                <p className="text-sm text-muted-foreground">No recommendations</p>
               ) : (
                 <div className="space-y-2">
                   {audit.recommendations.map((rec, i) => (
-                    <div key={i} className="p-3 rounded-lg bg-cyan-500/10 border border-cyan-500/20 text-cyan-200 text-sm">
+                    <div key={i} className="p-3 rounded-lg bg-cyan-500/10 border border-cyan-500/20 text-cyan-800 dark:text-cyan-200 text-sm">
                       {rec}
                     </div>
                   ))}
@@ -243,13 +243,13 @@ export default function CRMView() {
         {/* Breadcrumb */}
         <div className="flex items-center gap-3">
           <button onClick={() => setSelectedFolder(null)}
-            className="flex items-center gap-1.5 text-white/50 hover:text-white transition-colors text-sm">
+            className="flex items-center gap-1.5 text-muted-foreground hover:text-foreground transition-colors text-sm">
             <ArrowLeft className="w-4 h-4" /> Back
           </button>
-          <h1 className="text-xl font-bold text-white" style={{ fontFamily: "Orbitron, sans-serif" }}>
+          <h1 className="text-xl font-bold text-foreground" style={{ fontFamily: "Orbitron, sans-serif" }}>
             {selectedFolder}
           </h1>
-          <span className="text-xs text-white/30 bg-white/5 px-2 py-0.5 rounded-full">{clients.length} clients</span>
+          <span className="text-xs text-muted-foreground/70 bg-secondary px-2 py-0.5 rounded-full">{clients.length} clients</span>
         </div>
 
         {/* Table */}
@@ -259,7 +259,7 @@ export default function CRMView() {
               <thead className="bg-white/5">
                 <tr>
                   {["Company", "Location", "Website", "Type", "Score", "Audit", "Follow-up", "Meeting"].map(h => (
-                    <th key={h} className="px-4 py-3 text-left text-xs text-white/40 font-medium whitespace-nowrap">{h}</th>
+                    <th key={h} className="px-4 py-3 text-left text-xs text-muted-foreground font-medium whitespace-nowrap">{h}</th>
                   ))}
                 </tr>
               </thead>
@@ -275,36 +275,36 @@ export default function CRMView() {
                       animate={{ opacity: 1, x: 0 }}
                       transition={{ delay: i * 0.04 }}
                       onClick={() => setSelectedClient(c)}
-                      className="border-t border-white/5 hover:bg-white/[0.04] transition-colors cursor-pointer"
+                      className="border-t border-border hover:bg-secondary/50 transition-colors cursor-pointer"
                     >
                       <td className="px-4 py-3">
-                        <div className="font-medium text-white max-w-[200px] truncate">{c.name}</div>
-                        {c.phone && <div className="text-xs text-white/30 mt-0.5">{c.phone}</div>}
+                        <div className="font-medium text-foreground max-w-[200px] truncate">{c.name}</div>
+                        {c.phone && <div className="text-xs text-muted-foreground/70 mt-0.5">{c.phone}</div>}
                       </td>
-                      <td className="px-4 py-3 text-white/50 text-xs max-w-[160px] truncate">{c.location}</td>
+                      <td className="px-4 py-3 text-muted-foreground text-xs max-w-[160px] truncate">{c.location}</td>
                       <td className="px-4 py-3 text-xs">
                         {c.site && c.site !== "N/A" ? (
-                          <span className="text-purple-400 truncate block max-w-[140px]">{c.site}</span>
-                        ) : <span className="text-white/20">—</span>}
+                          <span className="text-primary truncate block max-w-[140px]">{c.site}</span>
+                        ) : <span className="text-muted-foreground/50">—</span>}
                       </td>
-                      <td className="px-4 py-3 text-white/50 text-xs">{c.type}</td>
+                      <td className="px-4 py-3 text-muted-foreground text-xs">{c.type}</td>
                       <td className="px-4 py-3">
                         <StatusBadge status={c.status} score={score} />
                       </td>
                       <td className="px-4 py-3 text-center">
                         {c.hasAudit
-                          ? <CheckCircle className="w-4 h-4 text-green-400 mx-auto" />
-                          : <span className="text-white/20 text-xs">—</span>}
+                          ? <CheckCircle className="w-4 h-4 text-green-600 dark:text-green-400 mx-auto" />
+                          : <span className="text-muted-foreground/50 text-xs">—</span>}
                       </td>
                       <td className="px-4 py-3 text-center">
                         {c.followUpSent
-                          ? <CheckCircle className="w-4 h-4 text-blue-400 mx-auto" />
-                          : <span className="text-white/20 text-xs">—</span>}
+                          ? <CheckCircle className="w-4 h-4 text-blue-600 dark:text-blue-400 mx-auto" />
+                          : <span className="text-muted-foreground/50 text-xs">—</span>}
                       </td>
                       <td className="px-4 py-3 text-center">
                         {c.meetingBooked
-                          ? <CheckCircle className="w-4 h-4 text-cyan-400 mx-auto" />
-                          : <span className="text-white/20 text-xs">—</span>}
+                          ? <CheckCircle className="w-4 h-4 text-cyan-600 dark:text-cyan-400 mx-auto" />
+                          : <span className="text-muted-foreground/50 text-xs">—</span>}
                       </td>
                     </motion.tr>
                   );
@@ -326,10 +326,10 @@ export default function CRMView() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-bold text-white" style={{ fontFamily: "Orbitron, sans-serif" }}>
+          <h1 className="text-xl font-bold text-foreground" style={{ fontFamily: "Orbitron, sans-serif" }}>
             CRM
           </h1>
-          <p className="text-sm text-white/40 mt-0.5">
+          <p className="text-sm text-muted-foreground mt-0.5">
             {total} clients across {folderKeys.length} folder{folderKeys.length !== 1 ? "s" : ""}
           </p>
         </div>
@@ -347,8 +347,8 @@ export default function CRMView() {
       {folderKeys.length === 0 ? (
         <GlassCard className="p-16 text-center">
           <Folder className="w-16 h-16 text-purple-400/30 mx-auto mb-4" />
-          <p className="text-white/50 font-medium">No CRM clients yet</p>
-          <p className="text-white/30 text-sm mt-2 max-w-md mx-auto">
+          <p className="text-muted-foreground font-medium">No CRM clients yet</p>
+          <p className="text-muted-foreground/70 text-sm mt-2 max-w-md mx-auto">
             Scrape leads using the Scraper page. The system will automatically audit each lead and save them to CRM.
           </p>
         </GlassCard>
@@ -366,22 +366,22 @@ export default function CRMView() {
                 transition={{ delay: i * 0.06 }}
               >
                 <GlassCard
-                  className="p-6 cursor-pointer hover:border-purple-500/50 transition-all group"
+                  className="p-6 cursor-pointer hover:bg-secondary/50 transition-all group"
                   onClick={() => setSelectedFolder(key)}
                 >
-                  <Folder className="w-12 h-12 text-purple-400 mb-3 group-hover:text-purple-300 transition-colors" />
-                  <h3 className="text-base font-semibold text-white truncate">{key}</h3>
-                  <p className="text-sm text-white/40 mt-1">
+                  <Folder className="w-12 h-12 text-primary mb-3 transition-colors" />
+                  <h3 className="text-base font-semibold text-foreground truncate">{key}</h3>
+                  <p className="text-sm text-muted-foreground mt-1">
                     {clients.length} client{clients.length !== 1 ? "s" : ""}
                   </p>
                   <div className="flex gap-2 mt-3 flex-wrap">
                     {audited > 0 && (
-                      <span className="text-xs px-1.5 py-0.5 rounded bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">
+                      <span className="text-xs px-1.5 py-0.5 rounded bg-cyan-500/10 text-cyan-700 dark:text-cyan-400 border border-cyan-500/20">
                         {audited} audited
                       </span>
                     )}
                     {hotCount > 0 && (
-                      <span className="text-xs px-1.5 py-0.5 rounded bg-green-500/10 text-green-400 border border-green-500/20">
+                      <span className="text-xs px-1.5 py-0.5 rounded bg-green-500/10 text-green-700 dark:text-green-400 border border-green-500/20">
                         {hotCount} hot
                       </span>
                     )}

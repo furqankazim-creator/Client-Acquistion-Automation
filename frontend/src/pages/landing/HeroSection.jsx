@@ -11,7 +11,7 @@ export default function HeroSection({ onEnterApp }) {
     { label: "Email Open Rate", value: "61%", icon: Mail, suffix: "" },
   ];
   return (
-    <section className="relative min-h-screen flex items-center justify-center overflow-hidden bg-[#0A0E27]">
+    <section className="relative min-h-screen flex items-center justify-center overflow-hidden bg-background">
       <ParticleField />
       <div className="absolute inset-0" style={{
         backgroundImage: "linear-gradient(rgba(124,58,237,0.04) 1px, transparent 1px), linear-gradient(90deg, rgba(124,58,237,0.04) 1px, transparent 1px)",
@@ -21,12 +21,12 @@ export default function HeroSection({ onEnterApp }) {
       <div className="absolute bottom-1/4 right-1/4 w-80 h-80 bg-cyan-500/15 rounded-full blur-3xl" />
       <div className="relative z-10 max-w-7xl mx-auto px-6 pt-20 pb-10 text-center">
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }}
-          className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full border border-purple-500/30 bg-purple-500/10 text-purple-300 text-sm font-medium mb-6">
+          className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full border border-primary/30 bg-primary/10 text-primary text-sm font-medium mb-6">
           <Sparkles className="w-3.5 h-3.5" />
           Powered by GPT-4 + Autonomous AI Agents
         </motion.div>
         <motion.h1 initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 0.1 }}
-          className="text-5xl md:text-7xl font-black text-white leading-tight mb-6"
+          className="text-5xl md:text-7xl font-black text-foreground leading-tight mb-6"
           style={{ fontFamily: "Orbitron, sans-serif" }}>
           Turn Your Business Into a{" "}
           <span className="bg-gradient-to-r from-purple-400 via-violet-400 to-cyan-400 bg-clip-text text-transparent">
@@ -34,7 +34,7 @@ export default function HeroSection({ onEnterApp }) {
           </span>
         </motion.h1>
         <motion.p initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 0.2 }}
-          className="text-xl text-white/60 max-w-3xl mx-auto mb-10">
+          className="text-xl text-muted-foreground max-w-3xl mx-auto mb-10">
           AISA finds qualified leads, sends personalized outreach, books meetings, and closes deals — completely on autopilot while you sleep.
         </motion.p>
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 0.3 }}
@@ -50,15 +50,15 @@ export default function HeroSection({ onEnterApp }) {
           className="grid grid-cols-2 md:grid-cols-4 gap-4 max-w-4xl mx-auto">
           {stats.map((stat, i) => (
             <motion.div key={stat.label} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.5 + i * 0.1 }}
-              className="rounded-2xl border border-purple-500/20 bg-white/[0.04] backdrop-blur-sm p-4 hover:border-purple-500/40 transition-all hover:shadow-[0_0_20px_rgba(124,58,237,0.2)]">
-              <stat.icon className="w-5 h-5 text-purple-400 mb-2" />
-              <div className="text-2xl font-bold text-white font-mono">{stat.value}<span className="text-sm text-white/50">{stat.suffix}</span></div>
-              <div className="text-xs text-white/50 mt-0.5">{stat.label}</div>
+              className="rounded-2xl border border-primary/30 bg-primary/5 p-4 hover:border-primary/50 transition-all hover:shadow-[0_0_20px_rgba(124,58,237,0.2)]">
+              <stat.icon className="w-5 h-5 text-primary mb-2" />
+              <div className="text-2xl font-bold text-foreground font-mono">{stat.value}<span className="text-sm text-muted-foreground">{stat.suffix}</span></div>
+              <div className="text-xs text-muted-foreground mt-0.5">{stat.label}</div>
             </motion.div>
           ))}
         </motion.div>
         <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.9 }}
-          className="flex flex-wrap gap-6 justify-center mt-12 text-sm text-white/40">
+          className="flex flex-wrap gap-6 justify-center mt-12 text-sm text-muted-foreground">
           {["✓ No credit card required", "✓ Cancel anytime", "✓ Setup in 5 minutes", "✓ 24/7 AI support"].map(t => (
             <span key={t}>{t}</span>
           ))}

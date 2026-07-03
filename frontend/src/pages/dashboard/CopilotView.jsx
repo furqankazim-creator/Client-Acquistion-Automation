@@ -252,9 +252,9 @@ export default function CopilotView() {
             initial={{ width: 0, opacity: 0 }}
             animate={{ width: 280, opacity: 1 }}
             exit={{ width: 0, opacity: 0 }}
-            className="bg-[#080B1F] border-r border-purple-500/20 flex flex-col h-full overflow-hidden"
+            className="bg-card border-r border-border flex flex-col h-full overflow-hidden"
           >
-            <div className="p-4 border-b border-purple-500/20">
+            <div className="p-4 border-b border-border">
               <GlowButton 
                 onClick={handleNewChat}
                 className="w-full justify-center gap-2"
@@ -271,8 +271,8 @@ export default function CopilotView() {
                   className={cn(
                     "w-full flex items-center gap-2 px-3 py-2.5 rounded-lg text-left transition-all group cursor-pointer",
                     (chat._id || chat.id) === currentChatId 
-                      ? "bg-purple-500/20 text-purple-200 border border-purple-500/30" 
-                      : "text-white/60 hover:bg-white/5 border border-transparent hover:border-white/10"
+                      ? "bg-primary/20 text-purple-700 dark:text-purple-200 border border-primary/30" 
+                      : "text-foreground bg-card/50 hover:bg-input-background border border-transparent hover:border-border"
                   )}
                 >
                   <MessageSquare className="w-4 h-4 flex-shrink-0" />
@@ -287,7 +287,7 @@ export default function CopilotView() {
                       }}
                       className="opacity-0 group-hover:opacity-100 hover:bg-red-500/20 px-2 py-1 rounded transition-all"
                     >
-                      <Trash2 className="w-3.5 h-3.5 text-red-400" />
+                      <Trash2 className="w-3.5 h-3.5 text-red-500 dark:text-red-400" />
                     </button>
                   )}
                 </div>
@@ -297,17 +297,17 @@ export default function CopilotView() {
         )}
       </AnimatePresence>
       <div className="flex-1 flex flex-col">
-        <div className="h-14 border-b border-purple-500/15 bg-[#080B1F]/50 backdrop-blur-sm flex items-center px-4 gap-3">
+        <div className="h-14 border-b border-border bg-card/50 backdrop-blur-sm flex items-center px-4 gap-3">
           <button
             onClick={() => setSidebarOpen(!sidebarOpen)}
-            className="p-2 hover:bg-white/5 rounded-lg text-white/60 hover:text-white transition-colors"
+            className="p-2 hover:bg-input-background rounded-lg text-muted-foreground hover:text-foreground transition-colors"
           >
             {sidebarOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
           
           <div className="flex items-center gap-2">
-            <div className="w-2 h-2 rounded-full bg-green-400" style={{ animation: "blink 2s ease infinite" }} />
-            <h2 className="font-semibold text-white">
+            <div className="w-2 h-2 rounded-full bg-green-500 dark:bg-green-400" style={{ animation: "blink 2s ease infinite" }} />
+            <h2 className="font-semibold text-foreground">
               AISA Copilot {user && `- ${user.name}`}
             </h2>
           </div>
@@ -330,7 +330,7 @@ export default function CopilotView() {
                 <div className={cn(
                   "max-w-[75%] rounded-2xl px-4 py-3 text-sm leading-relaxed whitespace-pre-line",
                   msg.role === "ai"
-                    ? "bg-purple-500/10 border border-purple-500/20 text-white/85 rounded-tl-none"
+                    ? "bg-primary/10 border border-primary/20 text-slate-800 dark:text-slate-100 rounded-tl-none"
                     : "bg-gradient-to-br from-purple-600 to-violet-600 text-white rounded-tr-none shadow-lg shadow-purple-500/20"
                 )}>
                   {msg.text}
@@ -349,11 +349,11 @@ export default function CopilotView() {
                 <div className="w-9 h-9 rounded-full bg-gradient-to-br from-purple-600 to-violet-600 flex items-center justify-center flex-shrink-0 shadow-lg shadow-purple-500/20">
                   <Bot className="w-4.5 h-4.5 text-white" />
                 </div>
-                <div className="bg-purple-500/10 border border-purple-500/20 rounded-2xl rounded-tl-none px-4 py-3 flex gap-1.5">
+                <div className="bg-primary/10 border border-primary/20 rounded-2xl rounded-tl-none px-4 py-3 flex gap-1.5">
                   {[0, 0.15, 0.3].map((d, i) => (
                     <motion.div 
                       key={i} 
-                      className="w-2 h-2 rounded-full bg-purple-400" 
+                      className="w-2 h-2 rounded-full bg-purple-600 dark:bg-purple-400" 
                       animate={{ y: [0, -6, 0] }} 
                       transition={{ duration: 1, repeat: Infinity, delay: d }}
                     />
@@ -363,7 +363,7 @@ export default function CopilotView() {
             )}
             <div ref={bottomRef} />
           </div>
-          <div className="p-4 border-t border-purple-500/10 bg-[#0A0E27]">
+          <div className="p-4 border-t border-border bg-card">
             <div className="max-w-4xl mx-auto flex gap-3">
               <input
                 value={input}
@@ -375,7 +375,7 @@ export default function CopilotView() {
                   }
                 }}
                 placeholder="Ask about leads, get reply drafts, predict close probability..."
-                className="flex-1 bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-white placeholder-white/30 outline-none focus:border-purple-500/50 focus:ring-2 focus:ring-purple-500/10 transition-all"
+                className="flex-1 bg-input-background border border-border rounded-xl px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-primary/50 focus:ring-2 focus:ring-primary/10 transition-all"
               />
               <GlowButton 
                 onClick={handleSend} 
@@ -390,7 +390,7 @@ export default function CopilotView() {
                 <button
                   key={q}
                   onClick={() => { setInput(q); }}
-                  className="text-xs px-3 py-1.5 rounded-full border border-white/10 text-white/60 hover:text-white hover:border-purple-500/30 hover:bg-purple-500/5 transition-all"
+                  className="text-xs px-3 py-1.5 rounded-full border border-border text-muted-foreground hover:text-foreground hover:border-primary/30 hover:bg-purple-500/5 transition-all"
                 >
                   {q}
                 </button>

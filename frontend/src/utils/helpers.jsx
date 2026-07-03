@@ -15,14 +15,14 @@ export function getUserInitials(name) {
 export function ScoreBadge({ score, hasAudit }) {
   if (!hasAudit || score === 0) {
     return (
-      <span className="px-2 py-0.5 rounded-full text-xs font-semibold border font-mono bg-gray-500/20 text-gray-400 border-gray-500/30">
+      <span className="px-2 py-0.5 rounded-full text-xs font-semibold border font-mono bg-gray-500/30 text-gray-700 dark:text-gray-400 border-gray-500/40 dark:border-gray-500/30">
         Pending
       </span>
     );
   }
-  const color = score >= 80 ? "bg-green-500/20 text-green-400 border-green-500/30"
-    : score >= 60 ? "bg-yellow-500/20 text-yellow-400 border-yellow-500/30"
-    : "bg-red-500/20 text-red-400 border-red-500/30";
+  const color = score >= 80 ? "bg-green-500/30 text-green-700 dark:text-green-400 border-green-500/40 dark:border-green-500/30"
+    : score >= 60 ? "bg-yellow-500/30 text-yellow-700 dark:text-yellow-400 border-yellow-500/40 dark:border-yellow-500/30"
+    : "bg-red-500/30 text-red-700 dark:text-red-400 border-red-500/40 dark:border-red-500/30";
   const label = score >= 80 ? "Hot" : score >= 60 ? "Warm" : "Cold";
   return (
     <span className={cn("px-2 py-0.5 rounded-full text-xs font-semibold border font-mono", color)}>
@@ -34,10 +34,10 @@ export function ScoreBadge({ score, hasAudit }) {
 export function GlowButton({ children, onClick, variant = "primary", className = "", disabled = false }) {
   const base = "inline-flex items-center gap-2 px-5 py-2.5 rounded-xl font-semibold text-sm transition-all duration-200 cursor-pointer select-none";
   const variants = {
-    primary: "bg-gradient-to-r from-purple-600 to-violet-600 text-white hover:from-purple-500 hover:to-violet-500 shadow-[0_0_20px_rgba(124,58,237,0.4)] hover:shadow-[0_0_30px_rgba(124,58,237,0.6)]",
-    secondary: "bg-white/5 border border-white/10 text-white hover:bg-white/10 hover:border-white/20",
-    ghost: "text-white/70 hover:text-white hover:bg-white/5",
-    cyan: "bg-gradient-to-r from-cyan-600 to-teal-600 text-white hover:from-cyan-500 hover:to-teal-500 shadow-[0_0_20px_rgba(6,182,212,0.3)] hover:shadow-[0_0_30px_rgba(6,182,212,0.5)]",
+    primary: "bg-gradient-to-r from-primary to-violet-600 text-primary-foreground hover:opacity-90 shadow-lg hover:shadow-xl",
+    secondary: "bg-secondary border border-border text-secondary-foreground hover:bg-secondary/80",
+    ghost: "text-muted-foreground hover:text-foreground hover:bg-secondary",
+    cyan: "bg-gradient-to-r from-accent to-teal-600 text-accent-foreground hover:opacity-90 shadow-lg hover:shadow-xl",
   };
   return (
     <button
@@ -54,8 +54,8 @@ export function GlassCard({ children, className = "", glow = false, ...props }) 
   return (
     <div
       className={cn(
-        "rounded-2xl border bg-white/[0.03] backdrop-blur-sm",
-        glow ? "border-purple-500/30 shadow-[0_0_30px_rgba(124,58,237,0.15)]" : "border-white/8",
+        "rounded-2xl border bg-card/50 backdrop-blur-sm transition-colors",
+        glow ? "border-primary/30 shadow-lg" : "border-border",
         className
       )}
       {...props}
@@ -67,23 +67,23 @@ export function GlassCard({ children, className = "", glow = false, ...props }) 
 
 export function StatCard({ label, value, icon: Icon, change, color = "purple" }) {
   const colors = {
-    purple: "from-purple-500/20 to-violet-600/10 border-purple-500/30",
-    cyan: "from-cyan-500/20 to-blue-600/10 border-cyan-500/30",
+    purple: "from-primary/20 to-violet-600/10 border-primary/30",
+    cyan: "from-accent/20 to-blue-600/10 border-accent/30",
     green: "from-green-500/20 to-teal-600/10 border-green-500/30",
     orange: "from-orange-500/20 to-red-600/10 border-orange-500/30",
   };
   const iconColors = {
-    purple: "text-purple-400", cyan: "text-cyan-400", green: "text-green-400", orange: "text-orange-400",
+    purple: "text-primary", cyan: "text-accent", green: "text-green-400", orange: "text-orange-400",
   };
   return (
-    <div className={cn("rounded-2xl border bg-gradient-to-br p-5", colors[color])}>
+    <div className={cn("rounded-2xl border bg-gradient-to-br p-5 transition-colors", colors[color])}>
       <div className="flex items-center justify-between mb-3">
-        <span className="text-sm text-white/60">{label}</span>
-        <div className={cn("p-2 rounded-lg bg-white/5", iconColors[color])}>
+        <span className="text-sm text-muted-foreground">{label}</span>
+        <div className={cn("p-2 rounded-lg bg-input-background", iconColors[color])}>
           <Icon className="w-4 h-4" />
         </div>
       </div>
-      <div className="text-2xl font-bold text-white font-mono">{value}</div>
+      <div className="text-2xl font-bold text-foreground font-mono">{value}</div>
       <div className="mt-1 text-xs text-green-400 flex items-center gap-1">
         <TrendingUp className="w-3 h-3" /> {change}
       </div>

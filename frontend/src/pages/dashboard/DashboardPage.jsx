@@ -33,7 +33,7 @@ export default function DashboardPage() {
 
   return (
     <DashboardProvider>
-      <div className="flex min-h-screen bg-[#0A0E27]">
+      <div className="flex min-h-screen bg-background">
         <Sidebar
           view={view}
           setView={setView}

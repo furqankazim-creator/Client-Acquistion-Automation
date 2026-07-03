@@ -83,31 +83,31 @@ export default function OutreachView() {
 
   const statusMeta = (status) => {
     switch (status) {
-      case "sent": return { label: "Contacted", cls: "bg-blue-500/10 text-blue-400" };
-      case "followed_up": return { label: "Followed up", cls: "bg-purple-500/10 text-purple-400" };
-      case "replied": return { label: "Replied", cls: "bg-green-500/10 text-green-400" };
-      default: return { label: "Not contacted", cls: "bg-white/5 text-white/40" };
+      case "sent": return { label: "Contacted", cls: "bg-blue-500/10 text-blue-700 dark:text-blue-400 border border-blue-500/20" };
+      case "followed_up": return { label: "Followed up", cls: "bg-purple-500/10 text-purple-700 dark:text-purple-400 border border-purple-500/20" };
+      case "replied": return { label: "Replied", cls: "bg-green-500/10 text-green-700 dark:text-green-400 border border-green-500/20" };
+      default: return { label: "Not contacted", cls: "bg-slate-500/10 text-slate-700 dark:text-slate-400 border border-slate-500/20" };
     }
   };
 
   return (
     <div className="p-6 space-y-6">
       <div>
-        <h1 className="text-xl font-bold text-white" style={{ fontFamily: "Orbitron, sans-serif" }}>Email Outreach</h1>
-        <p className="text-sm text-white/40 mt-0.5">AI-crafted personalized emails, sent for real via Gmail</p>
+        <h1 className="text-xl font-bold text-foreground" style={{ fontFamily: "Orbitron, sans-serif" }}>Email Outreach</h1>
+        <p className="text-sm text-muted-foreground mt-0.5">AI-crafted personalized emails, sent for real via Gmail</p>
       </div>
 
       <div className="grid lg:grid-cols-5 gap-6">
         {/* Lead picker */}
         <div className="lg:col-span-2 space-y-4">
           <GlassCard className="p-5">
-            <h3 className="font-semibold text-white mb-4 flex items-center gap-2">
-              <Users className="w-4 h-4 text-purple-400" /> Leads
+            <h3 className="font-semibold text-foreground mb-4 flex items-center gap-2">
+              <Users className="w-4 h-4 text-primary" /> Leads
             </h3>
             <div className="space-y-2 max-h-[520px] overflow-y-auto pr-1">
-              {loading && <div className="text-sm text-white/40">Loading leads…</div>}
-              {!loading && leads.length === 0 && (
-                <div className="text-sm text-white/40">No leads yet. Scrape some leads first.</div>
+              {loading && <div className="text-sm text-muted-foreground">Loading leads…</div>}
+                {!loading && leads.length === 0 && (
+                <div className="text-sm text-muted-foreground text-center py-6">No leads yet. Scrape some leads first.</div>
               )}
               {leads.map((lead) => {
                 const meta = statusMeta(lead.emailStatus);
@@ -118,15 +118,15 @@ export default function OutreachView() {
                     className={cn(
                       "w-full text-left px-3 py-2.5 rounded-xl border transition",
                       selectedId === lead._id
-                        ? "bg-purple-500/10 border-purple-500/40"
-                        : "bg-white/[0.03] border-white/8 hover:border-white/20"
+                        ? "bg-primary/10 border-primary/40"
+                        : "bg-card/50 border-border hover:border-border"
                     )}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm text-white font-medium truncate">{lead.name}</span>
-                      <span className={cn("text-[10px] px-2 py-0.5 rounded-full shrink-0", meta.cls)}>{meta.label}</span>
+                      <span className="text-sm text-foreground font-medium truncate">{lead.name}</span>
+                      <span className={cn("text-[10px] px-2 py-0.5 rounded-full shrink-0 border", meta.cls)}>{meta.label}</span>
                     </div>
-                    <div className="text-xs text-white/40 truncate mt-0.5">{lead.email || "no email"}</div>
+                    <div className="text-xs text-muted-foreground truncate mt-0.5">{lead.email || "no email"}</div>
                   </button>
                 );
               })}
@@ -138,8 +138,8 @@ export default function OutreachView() {
         <div className="lg:col-span-3 space-y-4">
           <GlassCard className="p-5">
             <div className="flex items-center justify-between mb-4">
-              <h3 className="font-semibold text-white flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-purple-400" /> AI Email Composer
+              <h3 className="font-semibold text-foreground flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-primary" /> AI Email Composer
               </h3>
               <GlowButton variant="secondary" className="px-3" onClick={handleCompose} disabled={!selected || composing}>
                 {composing ? (
@@ -151,19 +151,19 @@ export default function OutreachView() {
             </div>
 
             {!selected ? (
-              <div className="text-sm text-white/40 py-10 text-center">Select a lead to compose an email.</div>
+              <div className="text-sm text-muted-foreground py-10 text-center">Select a lead to compose an email.</div>
             ) : (
               <>
                 <div className="space-y-3 mb-4">
-                  <div className="flex items-center gap-3 border-b border-white/8 pb-2">
-                    <span className="text-xs text-white/40 w-14 shrink-0">To:</span>
+                  <div className="flex items-center gap-3 border-b border-border pb-2">
+                    <span className="text-xs text-muted-foreground w-14 shrink-0">To:</span>
                     <input value={to} onChange={(e) => setTo(e.target.value)}
-                      className="flex-1 bg-transparent text-sm text-white outline-none" placeholder="recipient@email.com" />
+                      className="flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground" placeholder="recipient@email.com" />
                   </div>
-                  <div className="flex items-center gap-3 border-b border-white/8 pb-2">
-                    <span className="text-xs text-white/40 w-14 shrink-0">Subject:</span>
+                  <div className="flex items-center gap-3 border-b border-border pb-2">
+                    <span className="text-xs text-muted-foreground w-14 shrink-0">Subject:</span>
                     <input value={subject} onChange={(e) => setSubject(e.target.value)}
-                      className="flex-1 bg-transparent text-sm text-white outline-none" placeholder="Subject line" />
+                      className="flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground" placeholder="Subject line" />
                   </div>
                 </div>
 
@@ -171,12 +171,12 @@ export default function OutreachView() {
                   value={emailBody}
                   onChange={(e) => setEmailBody(e.target.value)}
                   placeholder="Write your email, or click “Generate with AI”…"
-                  className="w-full h-72 bg-white/[0.03] border border-white/8 rounded-xl px-4 py-3 text-sm text-white/80 outline-none resize-none focus:border-purple-500/40 leading-relaxed"
+                  className="w-full h-72 bg-input-background border border-border rounded-xl px-4 py-3 text-sm text-foreground outline-none resize-none focus:border-primary/40 leading-relaxed placeholder:text-muted-foreground"
                   style={{ fontFamily: "Inter, sans-serif" }}
                 />
 
                 {!to && (
-                  <div className="mt-4 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-400 flex items-center gap-2">
+                  <div className="mt-4 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-800 dark:text-amber-200 flex items-center gap-2">
                     <AlertTriangle className="w-4 h-4 shrink-0" />
                     This lead has no real email — it was scraped but no address was found, so it can’t be emailed.
                   </div>
@@ -197,7 +197,7 @@ export default function OutreachView() {
                 <AnimatePresence>
                   {selected.emailStatus && selected.emailStatus !== "not_sent" && (
                     <motion.div initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
-                      className="mt-3 p-3 rounded-xl bg-green-500/10 border border-green-500/30 text-xs text-green-400 flex items-center gap-2">
+                      className="mt-3 p-3 rounded-xl bg-green-500/10 border border-green-500/30 text-xs text-green-700 dark:text-green-400 flex items-center gap-2">
                       <CheckCircle className="w-4 h-4" />
                       {selected.emailStatus === "followed_up"
                         ? "Follow-up sent. This lead is in the sequence."
@@ -212,7 +212,7 @@ export default function OutreachView() {
           {/* Follow-up status for selected lead */}
           {selected && (
             <GlassCard className="p-5">
-              <h3 className="font-semibold text-white mb-4 text-sm">Follow-Up Sequence</h3>
+              <h3 className="font-semibold text-foreground mb-4 text-sm">Follow-Up Sequence</h3>
               <div className="space-y-3">
                 {[
                   { label: "Initial Outreach", done: !!selected.initialEmailSentAt, icon: Mail, at: selected.initialEmailSentAt },
@@ -220,18 +220,18 @@ export default function OutreachView() {
                 ].map((step, i) => (
                   <div key={i} className="flex items-center gap-3">
                     <div className={cn("w-8 h-8 rounded-full flex items-center justify-center shrink-0",
-                      step.done ? "bg-green-500/20 text-green-400" : "bg-white/5 text-white/30")}>
+                      step.done ? "bg-green-500/20 text-green-700 dark:text-green-400" : "bg-slate-500/20 text-slate-700 dark:text-slate-400")}>
                       {step.done ? <Check className="w-3.5 h-3.5" /> : <step.icon className="w-3.5 h-3.5" />}
                     </div>
                     <div>
-                      <div className="text-xs text-white/80 font-semibold">{step.label}</div>
-                      <div className="text-xs text-white/40 font-mono">
+                      <div className="text-xs text-foreground font-semibold">{step.label}</div>
+                      <div className="text-xs text-muted-foreground font-mono">
                         {step.at ? new Date(step.at).toLocaleString() : "pending"}
                       </div>
                     </div>
                     <div className="ml-auto">
                       <span className={cn("text-xs px-2 py-0.5 rounded-full",
-                        step.done ? "bg-green-500/10 text-green-400" : "bg-white/5 text-white/30")}>
+                        step.done ? "bg-green-500/10 text-green-700 dark:text-green-400 border border-green-500/20" : "bg-slate-500/10 text-slate-700 dark:text-slate-400 border border-slate-500/20")}>
                         {step.done ? "sent" : "scheduled"}
                       </span>
                     </div>
