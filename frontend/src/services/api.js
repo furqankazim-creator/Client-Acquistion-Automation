@@ -76,6 +76,10 @@ export const leadsAPI = {
     method: 'POST',
     body: JSON.stringify({ stage }),
   }),
+  sendEmail: (id, { to, subject, body, isFollowUp = false }) => apiRequest(`/leads/${id}/send-email`, {
+    method: 'POST',
+    body: JSON.stringify({ to, subject, body, isFollowUp }),
+  }),
   addActivity: (id, action, note) => apiRequest(`/leads/${id}/activity`, {
     method: 'POST',
     body: JSON.stringify({ action, note }),

@@ -1,7 +1,7 @@
 const express = require('express');
 const {
   getLeads, createLead, updateLead, deleteLead,
-  getScrapedLeads, moveToLeads, composeEmail, addActivity
+  getScrapedLeads, moveToLeads, composeEmail, sendEmail, addActivity
 } = require('../controllers/leadsController');
 const { protect } = require('../middleware/authMiddleware');
 
@@ -23,6 +23,9 @@ router.route('/:id')
 
 router.route('/:id/compose-email')
   .post(protect, composeEmail);
+
+router.route('/:id/send-email')
+  .post(protect, sendEmail);
 
 router.route('/:id/activity')
   .post(protect, addActivity);

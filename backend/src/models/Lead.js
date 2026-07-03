@@ -63,6 +63,27 @@ const LeadSchema = new mongoose.Schema({
     type: Boolean,
     default: false
   },
+  // ── Email outreach tracking ──────────────────────────────────────────
+  // True only when a genuine email was scraped (not an invented info@... guess).
+  // Auto-send only targets leads where this is true, to protect sender reputation.
+  emailIsReal: {
+    type: Boolean,
+    default: false
+  },
+  emailStatus: {
+    type: String,
+    enum: ['not_sent', 'sent', 'followed_up', 'replied'],
+    default: 'not_sent'
+  },
+  lastEmailSubject: {
+    type: String
+  },
+  initialEmailSentAt: {
+    type: Date
+  },
+  followUpSentAt: {
+    type: Date
+  },
   rating: {
     type: Number
   },

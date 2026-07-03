@@ -3,6 +3,9 @@ const axios = require('axios');
 const Lead = require('../models/Lead');
 const Audit = require('../models/Audit');
 const aiProvider = require('../utils/aiProvider');
+const emailService = require('../utils/emailService');
+const outreachComposer = require('../utils/outreachComposer');
+const emailEnricher = require('../utils/emailEnricher');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -122,13 +125,17 @@ exports.scrapeLeads = async (req, res) => {
       const rating  = result.rating  || 0;
       const reviews = result.reviews || 0;
       const score   = Math.min(Math.floor((rating * 10) + (Math.log10(reviews + 1) * 10)), 100);
+      const hasRealEmail = Boolean(result.email);
       return {
         name:         result.title,
         type:         result.type || 'Business',
         keyword:      query || 'Other',
         location:     result.address || location || 'Unknown',
         phone:        result.phone   || 'N/A',
-        email:        result.email   || `info@${(result.title || 'business').toLowerCase().replace(/[^a-z0-9]/g, '')}.com`,
+        // Never invent an email. Keep only a genuine scraped email; otherwise
+        // leave it blank and let website enrichment find the real one (or none).
+        email:        result.email   || '',
+        emailIsReal:  hasRealEmail,   // ← only genuine emails get auto-sent
         site:         result.website || 'N/A',
         rating, reviews, score,
         status:       score >= 80 ? 'Hot' : score >= 60 ? 'Warm' : 'Cold',
@@ -236,6 +243,49 @@ Return ONLY valid JSON:
           });
 
           console.log(`✅ Audit done for ${lead.name} — score: ${overallScore}`);
+
+          // ── Enrich: find a REAL email on the website ──────────────────
+          // If we don't have a genuine email yet, crawl the site for one so we
+          // never send to an invented (bouncing) info@... address.
+          if (!lead.emailIsReal) {
+            const foundEmail = await emailEnricher.findEmail(site);
+            if (foundEmail) {
+              lead.email = foundEmail;
+              lead.emailIsReal = true;
+              await Lead.findByIdAndUpdate(lead._id, { email: foundEmail, emailIsReal: true });
+              console.log(`🔎 Found real email for ${lead.name}: ${foundEmail}`);
+            } else {
+              console.log(`⏭️  No real email found for ${lead.name} — skipping auto email`);
+            }
+          }
+
+          // ── Auto-send the initial outreach email ──────────────────────
+          // Only when email is configured AND we have a genuine (deliverable) email.
+          if (emailService.isConfigured() && lead.emailIsReal && lead.email) {
+            try {
+              const freshLead = await Lead.findById(lead._id); // has updated audit-based score
+              const { subject, body } = await outreachComposer.composeInitial(freshLead);
+              const extraHtml = outreachComposer.buildAuditReportHtml(newAudit);
+              await emailService.sendEmail({ to: freshLead.email, subject, body, extraHtml });
+              await Lead.findByIdAndUpdate(lead._id, {
+                emailStatus: 'sent',
+                initialEmailSentAt: new Date(),
+                lastEmailSubject: subject,
+                pipelineStage: 'Contacted',
+                $push: {
+                  activityLog: {
+                    action: 'email_sent',
+                    note: `Auto initial email sent to ${freshLead.email} — "${subject}"`,
+                    by: 'system',
+                    at: new Date(),
+                  }
+                }
+              });
+              console.log(`📧 Auto initial email sent to ${lead.name} (${freshLead.email})`);
+            } catch (mailErr) {
+              console.warn(`⚠️  Auto email failed for ${lead.name}:`, mailErr.message);
+            }
+          }
 
           // Small delay between audits to avoid rate limiting
           await sleep(1500);

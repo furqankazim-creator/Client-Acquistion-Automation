@@ -1,6 +1,7 @@
 
 const Lead = require('../models/Lead');
 const Audit = require('../models/Audit');
+const emailService = require('../utils/emailService');
 
 // @desc    Get all active leads (isInLeads: true)
 // @route   GET /api/leads
@@ -193,60 +194,83 @@ exports.composeEmail = async (req, res) => {
     const lead = await Lead.findOne({ _id: req.params.id, user: req.user._id });
     if (!lead) return res.status(404).json({ status: 'fail', message: 'Lead not found' });
 
-    const Audit  = require('../models/Audit');
-    const audit  = await Audit.findOne({ user: req.user._id, lead: lead._id });
-    const aiProv = require('../utils/aiProvider');
-
-    const auditInfo = audit
-      ? `Website audit scores — Speed: ${audit.speed}/100, SEO: ${audit.seo}/100, Mobile: ${audit.mobile}/100, Security: ${audit.security}/100.
-Top issues: ${audit.issues.slice(0, 3).join('; ')}.`
-      : 'No website audit available yet.';
-
+    const outreachComposer = require('../utils/outreachComposer');
     const { stage = 'First touch — cold, never contacted' } = req.body;
-
-    const prompt = `You are an expert cold outreach copywriter. Write a personalized cold outreach email for this prospect:
-
-Business: ${lead.name}
-Type: ${lead.type}
-Location: ${lead.location}
-Website: ${lead.site}
-${auditInfo}
-Outreach stage: ${stage}
-
-Rules:
-- Keep it under 120 words
-- Be specific to their business type and website issues
-- No generic filler — every sentence must earn its place
-- End with a soft CTA (15-min call or quick question)
-- Do NOT use subject line — body only
-- Sound human, not like a robot
-
-Write only the email body:`;
-
-    const body = await aiProv.chat({
-      systemPrompt: 'You are an expert cold email copywriter. Write concise, personalized outreach emails.',
-      messages: [{ role: 'user', text: prompt }]
-    });
-
-    // Auto-generate subject
-    const subjectPrompt = `Write a short, compelling cold email subject line (under 10 words) for this business: ${lead.name} (${lead.type}). No quotes. Just the subject line.`;
-    const subject = await aiProv.chat({
-      systemPrompt: 'Write cold email subject lines.',
-      messages: [{ role: 'user', text: subjectPrompt }]
-    });
+    const { subject, body } = await outreachComposer.composeInitial(lead, stage);
 
     res.json({
       status: 'success',
       data: {
         to:      lead.email || '',
-        subject: subject.trim(),
-        body:    body.trim(),
+        subject,
+        body,
         leadName: lead.name,
       }
     });
   } catch (err) {
     console.error('Compose email error:', err);
     res.status(500).json({ status: 'error', message: 'Failed to compose email' });
+  }
+};
+
+// @desc    Send an outreach email to a lead (via Gmail SMTP)
+// @route   POST /api/leads/:id/send-email
+// @access  Private
+exports.sendEmail = async (req, res) => {
+  try {
+    if (!emailService.isConfigured()) {
+      return res.status(503).json({
+        status: 'error',
+        message: 'Email is not configured. Add EMAIL_USER and EMAIL_PASS (Gmail App Password) to backend/.env'
+      });
+    }
+
+    const lead = await Lead.findOne({ _id: req.params.id, user: req.user._id });
+    if (!lead) return res.status(404).json({ status: 'fail', message: 'Lead not found' });
+
+    const { subject, body, to, isFollowUp = false } = req.body;
+    const recipient = to || lead.email;
+
+    if (!recipient) return res.status(400).json({ status: 'error', message: 'Lead has no email address' });
+    if (!subject || !body) return res.status(400).json({ status: 'error', message: 'Subject and body are required' });
+
+    // Attach the lead's website audit report (if one exists) to the email
+    const outreachComposer = require('../utils/outreachComposer');
+    const audit = await Audit.findOne({ user: req.user._id, lead: lead._id });
+    const extraHtml = outreachComposer.buildAuditReportHtml(audit);
+
+    // Send it
+    await emailService.sendEmail({ to: recipient, subject, body, extraHtml });
+
+    // Update lead tracking
+    const now = new Date();
+    if (isFollowUp) {
+      lead.emailStatus = 'followed_up';
+      lead.followUpSent = true;
+      lead.followUpSentAt = now;
+    } else {
+      lead.emailStatus = 'sent';
+      lead.initialEmailSentAt = now;
+      // Move to "Contacted" once first email goes out (don't downgrade later stages)
+      if (lead.pipelineStage === 'New Lead') lead.pipelineStage = 'Contacted';
+    }
+    lead.lastEmailSubject = subject;
+    lead.activityLog.push({
+      action: isFollowUp ? 'follow_up_sent' : 'email_sent',
+      note: `Email sent to ${recipient} — "${subject}"`,
+      by: 'user',
+      at: now,
+    });
+    await lead.save();
+
+    res.json({
+      status: 'success',
+      message: `Email sent to ${recipient}`,
+      data: { lead }
+    });
+  } catch (err) {
+    console.error('Send email error:', err);
+    res.status(err.status || 500).json({ status: 'error', message: err.message || 'Failed to send email' });
   }
 };
 

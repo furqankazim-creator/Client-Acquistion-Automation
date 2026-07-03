@@ -80,9 +80,21 @@ app.use((err, req, res, next) => {
   res.status(500).json({ status: 'error', message: 'Something went wrong!' });
 });
 
+const emailService = require('./utils/emailService');
+const followUpScheduler = require('./utils/followUpScheduler');
+
 const PORT = process.env.PORT || 5000;
-const server = app.listen(PORT, () => {
+const server = app.listen(PORT, async () => {
   console.log(`Server running on port ${PORT} in ${process.env.NODE_ENV} mode`);
+
+  // Email + auto follow-up automation
+  if (emailService.isConfigured()) {
+    const ok = await emailService.verify();
+    console.log(ok ? '✉️  Email transport ready (Gmail SMTP).' : '✉️  Email configured but SMTP verify failed — check EMAIL_PASS (App Password).');
+  } else {
+    console.log('✉️  Email not configured — set EMAIL_USER/EMAIL_PASS in .env to enable outreach sending.');
+  }
+  followUpScheduler.start();
 });
 
 // Keep server alive
