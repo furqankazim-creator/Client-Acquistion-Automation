@@ -36,7 +36,21 @@ const AuditSchema = new mongoose.Schema({
   }],
   recommendations: [{
     type: String
-  }]
+  }],
+  country: {
+    type: String,
+    default: 'Unknown'
+  },
+  city: {
+    type: String,
+    default: 'Unknown'
+  },
+  auditDate: {
+    type: String
+  },
+  auditTime: {
+    type: String
+  }
 }, {
   timestamps: true
 });

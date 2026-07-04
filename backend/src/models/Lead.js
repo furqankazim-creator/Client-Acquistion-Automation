@@ -63,6 +63,24 @@ const LeadSchema = new mongoose.Schema({
     type: Boolean,
     default: false
   },
+  country: {
+    type: String,
+    default: 'Unknown'
+  },
+  city: {
+    type: String,
+    default: 'Unknown'
+  },
+  scrapeDate: {
+    type: String
+  },
+  scrapeTime: {
+    type: String
+  },
+  batchNumber: {
+    type: Number,
+    default: 1
+  },
   // ── Email outreach tracking ──────────────────────────────────────────
   // True only when a genuine email was scraped (not an invented info@... guess).
   // Auto-send only targets leads where this is true, to protect sender reputation.
@@ -117,8 +135,7 @@ const LeadSchema = new mongoose.Schema({
   timestamps: true
 });
 
-// Prevent duplicate leads for same user by name OR site
-LeadSchema.index({ user: 1, name: 1 }, { unique: true });
-LeadSchema.index({ user: 1, site: 1 }, { unique: true });
+// Prevent duplicate leads for same user by site only (name can be duplicated for different locations)
+LeadSchema.index({ user: 1, site: 1 }, { unique: true, partialFilterExpression: { site: { $ne: 'N/A' } } });
 
 module.exports = mongoose.model('Lead', LeadSchema);

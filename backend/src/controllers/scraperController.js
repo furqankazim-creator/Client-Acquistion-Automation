@@ -2,12 +2,22 @@
 const axios = require('axios');
 const Lead = require('../models/Lead');
 const Audit = require('../models/Audit');
+const ScrapeHistory = require('../models/ScrapeHistory');
 const aiProvider = require('../utils/aiProvider');
 const emailService = require('../utils/emailService');
 const outreachComposer = require('../utils/outreachComposer');
 const emailEnricher = require('../utils/emailEnricher');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Helper function to normalize country names (consistent with CRM controller)
+function normalizeCountry(country) {
+  if (!country) return 'Unknown';
+  let normalized = country.trim().toLowerCase();
+  // Capitalize first letter of each word
+  normalized = normalized.replace(/\b\w/g, l => l.toUpperCase());
+  return normalized || 'Unknown';
+}
 
 // Clamp a value into a valid 0-100 score, with a sensible fallback
 const clampScore = (val, fallback = 70) => {
@@ -44,7 +54,7 @@ const buildFallbackAudit = (site) => {
   };
 };
 
-// Ask AI (using our aiProvider: Groq -> OpenAI -> Gemini) for an audit, retrying on
+// Ask AI (using our aiProvider: Groq → OpenAI → Gemini) for an audit, retrying on
 // transient/rate-limit errors. Falls back to a generated audit if all keep failing.
 const generateAuditReport = async (site, prompt) => {
   const maxAttempts = 3;
@@ -102,6 +112,7 @@ const generateAuditReport = async (site, prompt) => {
 exports.scrapeLeads = async (req, res) => {
   try {
     console.log('=== /api/scraper/scrape called ===');
+    console.log('🔑 SERP_API_KEY loaded:', process.env.SERP_API_KEY ? `${process.env.SERP_API_KEY.substring(0, 10)}...` : 'NOT FOUND');
     const { query, location, webhookUrl } = req.body;
 
     if (!process.env.SERP_API_KEY || process.env.SERP_API_KEY.includes('your_serpapi_key')) {
@@ -111,26 +122,86 @@ exports.scrapeLeads = async (req, res) => {
       });
     }
 
-    // ── 1. Fetch from SerpApi ────────────────────────────────────────────────
+    // ── 1. Fetch from SerpApi (with pagination) ────────────────────────────────
     console.log('🔍 Scraping with SerpApi...');
     const searchQuery = `${query} in ${location || 'New York'}`;
-    const serpApiUrl = `https://serpapi.com/search.json?engine=google_maps&q=${encodeURIComponent(searchQuery)}&api_key=${process.env.SERP_API_KEY}`;
-    const response = await axios.get(serpApiUrl);
+    let allResults = [];
+    let start = 0;
+    const maxPages = 10; // Maximum 10 pages (200 results) - prevents infinite loops
+    let pageCount = 0;
 
-    if (!response.data.local_results || response.data.local_results.length === 0) {
-      return res.status(404).json({ status: 'error', message: 'No results found for this query' });
+    while (pageCount < maxPages) {
+      try {
+        const serpApiUrl = `https://serpapi.com/search.json?engine=google_maps&q=${encodeURIComponent(searchQuery)}&start=${start}&api_key=${process.env.SERP_API_KEY}`;
+        const response = await axios.get(serpApiUrl);
+        
+        const results = response.data.local_results || [];
+        if (results.length === 0) {
+          console.log(`📄 Page ${pageCount + 1}: No more results`);
+          break;
+        }
+        
+        allResults = [...allResults, ...results];
+        console.log(`📄 Page ${pageCount + 1}: Fetched ${results.length} results (total: ${allResults.length})`);
+        
+        // SerpApi uses 20 results per page for Google Maps
+        start += 20;
+        pageCount++;
+        
+        // Small delay between pages to avoid rate limiting
+        await sleep(500);
+      } catch (error) {
+        console.error(`❌ Error fetching page ${pageCount + 1}:`, error.message);
+        break;
+      }
     }
 
-    const scrapedLeadsData = response.data.local_results.map((result) => {
+    if (allResults.length === 0) {
+      return res.status(404).json({ status: 'error', message: 'No results found for this query' });
+    }
+    
+    console.log(`✅ Total results scraped: ${allResults.length}`);
+
+    // Get current date and time first (same for all leads in this batch)
+    const now = new Date();
+    const scrapeDate = now.toISOString().split('T')[0];
+    const scrapeTime = now.toTimeString().split(' ')[0];
+
+    // 🌍 Use the USER-SELECTED "City, Country" for batch grouping — every lead
+    // in this scrape shares the same city/country the user picked, instead of
+    // trying to parse them out of Google's inconsistent per-result addresses
+    // (which used to put leads from the same scrape into different folders).
+    console.log('🌍 Using USER-PROVIDED LOCATION for batch grouping:', location);
+    const locationParts = (location || '').split(',').map(p => p.trim()).filter(Boolean);
+    let batchCity = locationParts.length > 0 ? locationParts[0] : 'Unknown';
+    let batchCountry = locationParts.length > 0 ? locationParts[locationParts.length - 1] : 'Unknown';
+    batchCity = normalizeCountry(batchCity);
+    batchCountry = normalizeCountry(batchCountry);
+    console.log('🌍 Normalized batch city/country (from user input):', batchCity, batchCountry);
+
+    // Get existing leads for this user to skip true duplicates. Match by site
+    // when the business has a real website (the reliable unique identifier);
+    // otherwise fall back to name+location so the same chain/name in a
+    // different area is NOT treated as already scraped.
+    const existingLeads = await Lead.find({ user: req.user._id });
+    const existingSites = new Set(existingLeads.map(l => l.site).filter(s => s && s !== 'N/A'));
+    const existingNameLocationKeys = new Set(existingLeads.map(l => `${l.name}|||${l.location}`));
+
+    const scrapedLeadsData = allResults.map((result) => {
       const rating  = result.rating  || 0;
       const reviews = result.reviews || 0;
       const score   = Math.min(Math.floor((rating * 10) + (Math.log10(reviews + 1) * 10)), 100);
       const hasRealEmail = Boolean(result.email);
+
       return {
         name:         result.title,
         type:         result.type || 'Business',
         keyword:      query || 'Other',
         location:     result.address || location || 'Unknown',
+        country:      batchCountry,
+        city:         batchCity,
+        scrapeDate:   scrapeDate,
+        scrapeTime:   scrapeTime,
         phone:        result.phone   || 'N/A',
         // Never invent an email. Keep only a genuine scraped email; otherwise
         // leave it blank and let website enrichment find the real one (or none).
@@ -144,41 +215,138 @@ exports.scrapeLeads = async (req, res) => {
       };
     });
 
+    // Filter out leads already in database (any keyword) — same-site match, or
+    // same name at the same location when there's no real website to key off.
+    const newLeadsData = scrapedLeadsData.filter(lead => {
+      const hasSite = lead.site && lead.site !== 'N/A';
+      if (hasSite) return !existingSites.has(lead.site);
+      return !existingNameLocationKeys.has(`${lead.name}|||${lead.location}`);
+    });
+    console.log(`📋 Found ${scrapedLeadsData.length} total, keeping ${newLeadsData.length} new leads`);
+
+    // Calculate batch number (per user, per country, per city, per keyword) - ALWAYS increment even if no new leads
+    let batchNumber = 1;
+    console.log('🔍 Finding last batch with params:');
+    console.log('   user:', req.user._id);
+    console.log('   keyword:', query || 'Other');
+    console.log('   country:', batchCountry);
+    console.log('   city:', batchCity);
+
+    const lastBatch = await ScrapeHistory.findOne({
+      user: req.user._id,
+      keyword: query || 'Other',
+      country: batchCountry,
+      city: batchCity
+    }).sort({ createdAt: -1, batchNumber: -1 });
+
+    console.log('📦 Last batch found:', lastBatch);
+
+    if (lastBatch) {
+      batchNumber = lastBatch.batchNumber + 1;
+      console.log('➕ Incrementing batch number from', lastBatch.batchNumber, 'to', batchNumber);
+    } else {
+      console.log('🆕 No last batch found, starting at 1');
+    }
+    console.log('🎯 FINAL calculated batch number:', batchNumber);
+
     // ── 2. Save leads — isInLeads: true (directly active) ───────────────────
-    console.log('💾 Saving leads to database (isInLeads: true)...');
+    console.log('💾 Saving new leads to database (isInLeads: true) with batch number:', batchNumber);
     const savedLeads = [];
-    const seenNames = new Set(); // Track unique names to prevent duplicates in same scrape
-    
-    for (const leadData of scrapedLeadsData) {
-      // Skip if we've already processed this name in current scrape
-      if (seenNames.has(leadData.name)) {
-        console.log(`⏭️  Skipping duplicate: ${leadData.name}`);
+    const seenKeys = new Set(); // Track unique site/name+location to prevent duplicates within this scrape
+
+    for (const leadData of newLeadsData) {
+      const hasSite = leadData.site && leadData.site !== 'N/A';
+      const dedupeKey = hasSite ? `site:${leadData.site}` : `nameloc:${leadData.name}|||${leadData.location}`;
+
+      // Skip if we've already processed this business in the current scrape
+      if (seenKeys.has(dedupeKey)) {
+        console.log(`⏭️ Skipping duplicate: ${leadData.name}`);
         continue;
       }
-      seenNames.add(leadData.name);
+      seenKeys.add(dedupeKey);
       
-      const lead = await Lead.findOneAndUpdate(
-        { user: req.user._id, $or: [{ name: leadData.name }, { site: leadData.site }] },
-        {
-          $set: {
-            ...leadData,
-            user: req.user._id,
-            isInLeads: true,          // ← directly in active leads
-            followUpSent: true,       // ← visible in CRM immediately
-            pipelineStage: 'New Lead',
-          }
-        },
-        { new: true, upsert: true }
-      );
-      savedLeads.push(lead);
+      // First check if lead already exists — match on site (real identifier) when
+      // available, otherwise fall back to name+location so the same business name
+      // in a different area is still treated as a new lead.
+      const existingLead = await Lead.findOne({
+        user: req.user._id,
+        $or: [
+          ...(leadData.site && leadData.site !== 'N/A' ? [{ site: leadData.site }] : []),
+          { name: leadData.name, location: leadData.location },
+        ]
+      });
+
+      if (existingLead) {
+        console.log(`⏭️ Lead already exists, skipping: ${leadData.name}`);
+        continue;
+      }
+      
+      // If it doesn't exist, create a new one with this batch number
+      try {
+        const lead = await Lead.create({
+          ...leadData,
+          user: req.user._id,
+          isInLeads: true,
+          followUpSent: true,
+          pipelineStage: 'New Lead',
+          batchNumber: batchNumber,
+        });
+        savedLeads.push(lead);
+        console.log(`✅ Created new lead: ${lead.name}`);
+      } catch (createErr) {
+        // Don't let one bad/racing lead (e.g. duplicate-key on site) throw away
+        // every other lead already saved in this scrape.
+        console.warn(`⚠️ Failed to save lead ${leadData.name}:`, createErr.message);
+      }
     }
-    console.log(`✅ Saved ${savedLeads.length} unique leads (skipped duplicates)`);
+    console.log(`✅ Saved ${savedLeads.length} unique new leads (skipped duplicates)`);
+
+    // ── 2.5 Save ScrapeHistory ─────────────────────────────────────────────
+    // Only create a new batch when new leads actually came in. If this
+    // area/category is already fully covered, don't spawn an empty batch
+    // folder every time the user re-scrapes it — just report "complete".
+    const allAlreadyScraped = savedLeads.length === 0 && scrapedLeadsData.length > 0;
+
+    if (savedLeads.length > 0) {
+      const newScrapeHistory = await ScrapeHistory.create({
+        user: req.user._id,
+        keyword: query || 'Other',
+        location: location || 'Unknown',
+        country: batchCountry,
+        city: batchCity,
+        batchNumber: batchNumber,
+        scrapeDate: scrapeDate,
+        scrapeTime: scrapeTime,
+        leadCount: savedLeads.length
+      });
+      console.log('📝 New ScrapeHistory saved:', {
+        id: newScrapeHistory._id,
+        country: newScrapeHistory.country,
+        keyword: newScrapeHistory.keyword,
+        batchNumber: newScrapeHistory.batchNumber
+      });
+    } else {
+      console.log('⏭️ No new leads — skipping ScrapeHistory batch creation');
+    }
 
     // ── 3. Send response immediately so frontend doesn't wait for audits ────
-    const responseLeads = savedLeads.map(lead => ({ ...lead.toObject(), id: lead._id }));
+    const responseLeads = scrapedLeadsData.map((lead, i) => ({
+      ...lead,
+      id: `scraped-${i}`,
+      _id: `scraped-${i}`
+    }));
+    let message = `${savedLeads.length} new leads saved. ${scrapedLeadsData.length} total scraped. AI audits running in background…`;
+    if (allAlreadyScraped) {
+      message = `✅ "${query}" in "${location}" is already fully scraped — all ${scrapedLeadsData.length} leads were found before. No new leads to add.`;
+    } else if (scrapedLeadsData.length === 0) {
+      message = `No leads found for "${query}" in "${location}".`;
+    }
     res.status(200).json({
       status: 'success',
-      message: `${savedLeads.length} leads scraped & saved. AI audits running in background…`,
+      message: message,
+      allAlreadyScraped: allAlreadyScraped,
+      totalScraped: scrapedLeadsData.length,
+      newLeadsCount: savedLeads.length,
       data: { leads: responseLeads, source: 'SerpApi (real data)' }
     });
 
@@ -190,14 +358,14 @@ exports.scrapeLeads = async (req, res) => {
         try {
           const site = lead.site;
           if (!site || site === 'N/A') {
-            console.log(`⏭️  Skipping audit for ${lead.name} — no website`);
+            console.log(`⏭️ Skipping audit for ${lead.name} — no website`);
             continue;
           }
 
           // Skip if audit already exists
           const existingAudit = await Audit.findOne({ user: req.user._id, site, lead: lead._id });
           if (existingAudit) {
-            console.log(`⏭️  Audit already exists for ${lead.name}`);
+            console.log(`⏭️ Audit already exists for ${lead.name}`);
             continue;
           }
 
@@ -217,11 +385,20 @@ Return ONLY valid JSON:
 
           const auditReport = await generateAuditReport(site, prompt);
 
+          // Get current date/time for audit
+          const auditNow = new Date();
+          const auditDate = auditNow.toISOString().split('T')[0];
+          const auditTime = auditNow.toTimeString().split(' ')[0];
+          
           // Save audit
           const newAudit = await Audit.create({
             ...auditReport,
             user: req.user._id,
             lead: lead._id,
+            country: lead.country,
+            city: lead.city,
+            auditDate: auditDate,
+            auditTime: auditTime
           });
 
           // Update lead score + status from audit
@@ -255,7 +432,7 @@ Return ONLY valid JSON:
               await Lead.findByIdAndUpdate(lead._id, { email: foundEmail, emailIsReal: true });
               console.log(`🔎 Found real email for ${lead.name}: ${foundEmail}`);
             } else {
-              console.log(`⏭️  No real email found for ${lead.name} — skipping auto email`);
+              console.log(`⏭️ No real email found for ${lead.name} — skipping auto email`);
             }
           }
 
@@ -276,27 +453,27 @@ Return ONLY valid JSON:
                   activityLog: {
                     action: 'email_sent',
                     note: `Auto initial email sent to ${freshLead.email} — "${subject}"`,
-                    by: 'system',
-                    at: new Date(),
+                    by:     'system',
+                    at:     new Date(),
                   }
                 }
               });
               console.log(`📧 Auto initial email sent to ${lead.name} (${freshLead.email})`);
             } catch (mailErr) {
-              console.warn(`⚠️  Auto email failed for ${lead.name}:`, mailErr.message);
+              console.warn(`⚠️ Auto email failed for ${lead.name}:`, mailErr.message);
             }
           }
 
           // Small delay between audits to avoid rate limiting
           await sleep(1500);
         } catch (auditErr) {
-          console.warn(`⚠️  Audit failed for ${lead.name}:`, auditErr.message);
+          console.warn(`⚠️ Audit failed for ${lead.name}:`, auditErr.message);
         }
       }
       console.log('🏁 All background audits complete.');
     })();
 
-    // ── 5. n8n webhook (optional) ────────────────────────────────────────────
+    // ── 5. n8n webhook (optional) ─────────────────────────────────────────────
     const n8nUrl = webhookUrl || process.env.N8N_WEBHOOK_URL;
     if (n8nUrl) {
       axios.post(n8nUrl, {
@@ -382,11 +559,23 @@ Make it specific to the type of business this website likely represents. Return 
       status: status
     });
 
+    // Find lead to get country
+    const lead = await Lead.findById(leadId);
+    
+    // Get current date/time for audit
+    const auditNow = new Date();
+    const auditDate = auditNow.toISOString().split('T')[0];
+    const auditTime = auditNow.toTimeString().split(' ')[0];
+    
     // Create new audit in database
     const newAudit = await Audit.create({
       ...auditReport,
       user: req.user._id,
-      lead: leadId
+      lead: leadId,
+      country: lead?.country || 'Unknown',
+      city: lead?.city || 'Unknown',
+      auditDate: auditDate,
+      auditTime: auditTime
     });
 
     res.status(200).json({
@@ -546,3 +735,4 @@ exports.clearSavedLeads = async (req, res) => {
     });
   }
 };
+

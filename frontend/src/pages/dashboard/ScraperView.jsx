@@ -3,10 +3,21 @@ import { Search, Filter, Download, CheckCircle, Globe, MapPin, Phone, Mail, Chec
 import { motion, AnimatePresence } from "motion/react";
 import { GlowButton, GlassCard } from "../../utils/helpers";
 import { scraperAPI, leadsAPI } from "../../services/api";
+import { COUNTRY_LIST, COUNTRIES_CITIES } from "../../data/countriesCities";
 
 export default function ScraperView() {
   const [searchQuery, setSearchQuery] = useState("");
-  const [location, setLocation] = useState("");
+  const [selectedCountry, setSelectedCountry] = useState("");
+  const [selectedCity, setSelectedCity] = useState("");
+  // "City, Country" — built from the two selects, kept as `location` since
+  // that's the string the backend/SerpApi search and country-grouping expect.
+  const location = selectedCity && selectedCountry ? `${selectedCity}, ${selectedCountry}` : "";
+  const availableCities = selectedCountry ? (COUNTRIES_CITIES[selectedCountry] || []) : [];
+
+  const handleCountryChange = (country) => {
+    setSelectedCountry(country);
+    setSelectedCity(""); // city list changes with country — reset until user picks one
+  };
   const [isScraping, setIsScraping] = useState(false);
   // const [isSendingToN8n, setIsSendingToN8n] = useState(false); // n8n - commented out
   const [allResults, setAllResults] = useState([]);
@@ -14,6 +25,8 @@ export default function ScraperView() {
   const [showAll, setShowAll] = useState(false);
   const [showSuccess, setShowSuccess] = useState(false);
   const [dataSource, setDataSource] = useState('');
+  const [notificationType, setNotificationType] = useState('success'); 
+  const [notificationMessage, setNotificationMessage] = useState('');
   // const [webhookUrl, setWebhookUrl] = useState(() => {  // n8n - commented out
   //   return localStorage.getItem('n8n_webhook_url') || '';
   // });
@@ -108,7 +121,8 @@ export default function ScraperView() {
         setFilteredResults(session.leads || []);
         setDataSource(session.source || '');
         setSearchQuery(session.query || '');
-        setLocation(session.location || '');
+        setSelectedCountry(session.country || '');
+        setSelectedCity(session.city || '');
       } catch (err) {
         console.error('❌ Error loading session:', err);
       }
@@ -123,18 +137,35 @@ export default function ScraperView() {
   // }, [webhookUrl]);
 
   const handleScrape = async () => {
+    if (!searchQuery.trim()) {
+      alert('Please enter a category to search (e.g., restaurant, gym, agency).');
+      return;
+    }
+    if (!selectedCountry) {
+      alert('Please select a country first.');
+      return;
+    }
+    if (!selectedCity) {
+      alert('Please select a city.');
+      return;
+    }
     setIsScraping(true);
     setShowSuccess(false);
     setShowAll(false);
     try {
       console.log('🔍 Starting scrape with query:', searchQuery, 'location:', location);
-      const response = await scraperAPI.scrapeLeads(searchQuery, location); // Removed webhookUrl parameter
+      const response = await scraperAPI.scrapeLeads(searchQuery, location); 
       console.log('✅ Scrape response received:', response);
-      console.log('📊 Leads data:', response.data.leads);
+      console.log('📊 Response data:', response);
       
-      const rawLeads = response.data.leads;
+      const rawLeads = response.data?.leads || [];
       
-      // Remove duplicates by name (in case backend returns duplicates)
+      // Check flags from backend
+      const allAlreadyScraped = response.allAlreadyScraped || false;
+      const newLeadsCount = response.newLeadsCount || 0;
+      const totalScraped = response.totalScraped || 0;
+      
+      // Remove duplicates by name
       const uniqueLeads = [];
       const seenNames = new Set();
       for (const lead of rawLeads) {
@@ -148,22 +179,33 @@ export default function ScraperView() {
       
       setAllResults(uniqueLeads);
       setFilteredResults(uniqueLeads);
-      setDataSource(response.data.source);
+      setDataSource(response.data?.source || '');
+      
+      // Set notification message and type
+      setNotificationMessage(response.message);
+      if (allAlreadyScraped) {
+        setNotificationType('complete');
+      } else if (newLeadsCount > 0) {
+        setNotificationType('success');
+      } else if (totalScraped === 0) {
+        setNotificationType('info');
+      }
       
       console.log('💾 Updated state - allResults:', uniqueLeads.length, 'leads');
       console.log('📋 First lead sample:', uniqueLeads[0]);
       
-      // Save current scrape session (NOT in database, just in sessionStorage)
+      // Save current scrape session to sessionStorage
       sessionStorage.setItem('current_scrape_session', JSON.stringify({
         leads: uniqueLeads,
-        source: response.data.source,
+        source: response.data?.source,
         query: searchQuery,
-        location: location,
+        country: selectedCountry,
+        city: selectedCity,
         timestamp: new Date().toISOString()
       }));
       
       setShowSuccess(true);
-      setTimeout(() => setShowSuccess(false), 5000);
+      setTimeout(() => setShowSuccess(false), 8000); // Show longer for info notifications
     } catch (error) {
       console.error("❌ Error scraping:", error);
       console.error("❌ Error details:", error.response?.data || error.message);
@@ -231,38 +273,82 @@ export default function ScraperView() {
       <AnimatePresence>
         {showSuccess && (
           <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
-            className="flex items-center gap-3 p-4 rounded-xl bg-green-500/10 border border-green-500/30 text-green-700 dark:text-green-400">
-            <CheckCircle className="w-5 h-5" />
+            className={`flex items-center gap-3 p-4 rounded-xl border ${
+              notificationType === 'success'
+                ? 'bg-green-500/10 border-green-500/30 text-green-700 dark:text-green-400'
+                : notificationType === 'complete'
+                ? 'bg-purple-500/10 border-purple-500/30 text-purple-700 dark:text-purple-400'
+                : 'bg-blue-500/10 border-blue-500/30 text-blue-700 dark:text-blue-400'
+            }`}>
+            {notificationType === 'success'
+              ? <CheckCircle className="w-5 h-5" />
+              : notificationType === 'complete'
+              ? <CheckCircle className="w-5 h-5" />
+              : <Globe className="w-5 h-5" />
+            }
             <div>
-              <span className="text-sm font-semibold">{allResults.length} leads scraped & saved to Leads + CRM!</span>
-              <p className="text-xs text-green-600 dark:text-green-400/70 mt-0.5">🤖 AI audits running in background — scores will update automatically.</p>
+              <span className="text-sm font-semibold">{notificationMessage || `${allResults.length} leads scraped!`}</span>
+              <p className="text-xs mt-0.5" style={{
+                color: notificationType === 'success'
+                  ? 'rgba(34,197,94,0.8)'
+                  : notificationType === 'complete'
+                  ? 'rgba(168,85,247,0.8)'
+                  : 'rgba(59,130,246,0.8)'
+              }}>
+                {notificationType === 'success'
+                  ? '🤖 AI audits running in background — scores will update automatically.'
+                  : notificationType === 'complete'
+                  ? '✅ Is category/area ki koi nayi lead nahi mili — pehle se mukammal scan ho chuka hai.'
+                  : '📂 A new batch folder has been created in CRM for this scrape attempt.'
+                }
+              </p>
             </div>
           </motion.div>
         )}
       </AnimatePresence>
 
       <GlassCard className="p-6">
-        <div className="grid md:grid-cols-4 gap-4 mb-4">
+        <div className="grid md:grid-cols-5 gap-4 mb-4">
           <div className="md:col-span-2">
-            <label className="text-xs text-muted-foreground mb-2 block">Search Query (e.g., restaurant, gym, agency)</label>
+            <label className="text-xs text-muted-foreground mb-2 block">Search Category (e.g., restaurant, gym, agency)</label>
             <div className="flex items-center gap-2 bg-input-background border border-border rounded-xl px-4 py-3 focus-within:border-primary/50">
               <Search className="w-4 h-4 text-muted-foreground" />
               <input type="text" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="e.g., restaurants in New York"
+                placeholder="e.g., restaurants"
                 className="bg-transparent w-full text-foreground text-sm outline-none" />
             </div>
           </div>
           <div className="md:col-span-1">
-            <label className="text-xs text-muted-foreground mb-2 block">Location</label>
+            <label className="text-xs text-muted-foreground mb-2 block">Country</label>
             <div className="flex items-center gap-2 bg-input-background border border-border rounded-xl px-4 py-3 focus-within:border-primary/50">
-              <MapPin className="w-4 h-4 text-muted-foreground" />
-              <input type="text" value={location} onChange={(e) => setLocation(e.target.value)}
-                placeholder="City, State"
-                className="bg-transparent w-full text-foreground text-sm outline-none" />
+              <Globe className="w-4 h-4 text-muted-foreground shrink-0" />
+              <select value={selectedCountry} onChange={(e) => handleCountryChange(e.target.value)}
+                className="bg-transparent w-full text-foreground text-sm outline-none">
+                <option value="" className="bg-background">Select country</option>
+                {COUNTRY_LIST.map(c => (
+                  <option key={c} value={c} className="bg-background">{c}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div className="md:col-span-1">
+            <label className="text-xs text-muted-foreground mb-2 block">City</label>
+            <div className="flex items-center gap-2 bg-input-background border border-border rounded-xl px-4 py-3 focus-within:border-primary/50">
+              <MapPin className="w-4 h-4 text-muted-foreground shrink-0" />
+              <select value={selectedCity} onChange={(e) => setSelectedCity(e.target.value)}
+                disabled={!selectedCountry}
+                className="bg-transparent w-full text-foreground text-sm outline-none disabled:opacity-50">
+                <option value="" className="bg-background">
+                  {selectedCountry ? 'Select city' : 'Pick a country first'}
+                </option>
+                {availableCities.map(city => (
+                  <option key={city} value={city} className="bg-background">{city}</option>
+                ))}
+              </select>
             </div>
           </div>
           <div className="flex items-end">
-            <GlowButton onClick={handleScrape} disabled={isScraping} className="w-full justify-center">
+            <GlowButton onClick={handleScrape} disabled={isScraping || !searchQuery.trim() || !selectedCountry || !selectedCity} className="w-full justify-center">
               {isScraping ? (
                 <><div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> Scraping...</>
               ) : (

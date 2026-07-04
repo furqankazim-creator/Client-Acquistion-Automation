@@ -1,5 +1,15 @@
 const Lead  = require('../models/Lead');
 const Audit = require('../models/Audit');
+const ScrapeHistory = require('../models/ScrapeHistory');
+
+// Helper function to normalize country names
+function normalizeCountry(country) {
+  if (!country) return 'Unknown';
+  let normalized = country.trim().toLowerCase();
+  // Capitalize first letter of each word
+  normalized = normalized.replace(/\b\w/g, l => l.toUpperCase());
+  return normalized || 'Unknown';
+}
 
 // @desc  Get all follow-up leads grouped by business type, each with audit
 // @route GET /api/crm/clients
@@ -8,7 +18,7 @@ exports.getClients = async (req, res) => {
   try {
     const userId = req.user._id;
 
-    // All active leads that had a follow-up sent
+    // All active leads that had a follow-up sent — newest first
     const leads = await Lead.find({
       user:        userId,
       isInLeads:   true,
@@ -17,6 +27,9 @@ exports.getClients = async (req, res) => {
 
     // Fetch all audits for this user once
     const audits = await Audit.find({ user: userId });
+
+    // Fetch all scrape history (batch metadata)
+    const scrapeHistories = await ScrapeHistory.find({ user: userId });
 
     // Build a map: leadId → latest audit
     const auditMap = new Map();
@@ -37,13 +50,64 @@ exports.getClients = async (req, res) => {
       return obj;
     });
 
-    // Group by business type (keyword → type fallback)
+    // Group: country → city → category (keyword → type fallback) → batch ("folder")
     const grouped = {};
-    clients.forEach(c => {
-      const key = c.keyword || c.type || 'Other';
-      if (!grouped[key]) grouped[key] = [];
-      grouped[key].push(c);
+
+    const getBatchBucket = (countryKey, cityKey, folderKey, batchKey) => {
+      if (!grouped[countryKey]) grouped[countryKey] = {};
+      if (!grouped[countryKey][cityKey]) grouped[countryKey][cityKey] = {};
+      if (!grouped[countryKey][cityKey][folderKey]) grouped[countryKey][cityKey][folderKey] = {};
+      if (!grouped[countryKey][cityKey][folderKey][batchKey]) {
+        grouped[countryKey][cityKey][folderKey][batchKey] = {
+          clients: [],
+          batchNumber: batchKey,
+          scrapeDate: null,
+          scrapeTime: null,
+          scrapeHistory: null,
+        };
+      }
+      return grouped[countryKey][cityKey][folderKey][batchKey];
+    };
+
+    // Seed every known batch from ScrapeHistory first, so a batch that found
+    // zero new leads still shows up (with its date) instead of disappearing.
+    scrapeHistories.forEach(history => {
+      const countryKey = normalizeCountry(history.country);
+      const cityKey     = normalizeCountry(history.city);
+      const folderKey   = history.keyword || 'Other';
+      const batchKey    = history.batchNumber;
+
+      const bucket = getBatchBucket(countryKey, cityKey, folderKey, batchKey);
+      bucket.scrapeDate    = history.scrapeDate;
+      bucket.scrapeTime    = history.scrapeTime;
+      bucket.scrapeHistory = history;
     });
+
+    // Then drop each lead into its (country, city, category, batch) bucket
+    clients.forEach(c => {
+      const countryKey = normalizeCountry(c.country);
+      const cityKey     = normalizeCountry(c.city);
+      const folderKey   = c.keyword || c.type || 'Other';
+      const batchKey    = c.batchNumber || 1;
+
+      const bucket = getBatchBucket(countryKey, cityKey, folderKey, batchKey);
+      if (!bucket.scrapeHistory) {
+        bucket.scrapeDate = bucket.scrapeDate || c.scrapeDate;
+        bucket.scrapeTime = bucket.scrapeTime || c.scrapeTime;
+      }
+      bucket.clients.push(c);
+    });
+
+    // Newest lead first inside every batch
+    Object.values(grouped).forEach(cityMap =>
+      Object.values(cityMap).forEach(categoryMap =>
+        Object.values(categoryMap).forEach(batchMap =>
+          Object.values(batchMap).forEach(bucket => {
+            bucket.clients.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+          })
+        )
+      )
+    );
 
     res.status(200).json({
       status: 'success',

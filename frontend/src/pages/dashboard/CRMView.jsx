@@ -1,12 +1,13 @@
-import { useState, useEffect } from "react";
-import { motion } from "motion/react";
+import { useState, useEffect } from 'react';
+import { motion } from 'motion/react';
 import {
-  Folder, ArrowLeft, Globe, MapPin, Phone, Mail,
+  Folder, FolderOpen, ArrowLeft, Globe, MapPin, Phone, Mail,
   Building2, Users, Star, CheckCircle, Loader2,
   RefreshCw, TrendingUp, AlertTriangle, Lightbulb, ExternalLink,
-} from "lucide-react";
-import { GlassCard, GlowButton, cn } from "../../utils/helpers";
-import { crmAPI } from "../../services/api";
+  Building,
+} from 'lucide-react';
+import { GlassCard, GlowButton, cn } from '../../utils/helpers';
+import { crmAPI } from '../../services/api';
 
 // No demo data — CRM shows only real scraped & audited clients
 
@@ -40,13 +41,16 @@ function StatusBadge({ status, score }) {
 
 // ── Main component ───────────────────────────────────────────────────────────
 export default function CRMView() {
-  const [grouped,  setGrouped]  = useState({});
-  const [loading,  setLoading]  = useState(true);
-  const [error,    setError]    = useState(null);
+  const [grouped, setGrouped] = useState({});
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
 
   // Navigation state
-  const [selectedFolder, setSelectedFolder] = useState(null); // business type key
-  const [selectedClient, setSelectedClient] = useState(null); // full client object
+  const [selectedCountry, setSelectedCountry] = useState(null);
+  const [selectedCity, setSelectedCity] = useState(null);
+  const [selectedCategory, setSelectedCategory] = useState(null);
+  const [selectedBatch, setSelectedBatch] = useState(null);
+  const [selectedClient, setSelectedClient] = useState(null);
 
   const fetchData = async () => {
     try {
@@ -66,6 +70,42 @@ export default function CRMView() {
 
   useEffect(() => { fetchData(); }, []);
 
+  // Helper to get country stats (sums across every city → category → batch)
+  const getCountryStats = (countryKey) => {
+    const countryData = grouped[countryKey] || {};
+    let totalClients = 0;
+    let totalAudited = 0;
+
+    Object.values(countryData).forEach(cityData => {
+      Object.values(cityData).forEach(categoryData => {
+        Object.values(categoryData).forEach(batchData => {
+          const clients = batchData.clients || [];
+          totalClients += clients.length;
+          totalAudited += clients.filter(c => c.hasAudit).length;
+        });
+      });
+    });
+
+    return { totalClients, totalAudited };
+  };
+
+  // Helper to get stats for one city within a country
+  const getCityStats = (countryKey, cityKey) => {
+    const cityData = (grouped[countryKey] || {})[cityKey] || {};
+    let totalClients = 0;
+    let totalAudited = 0;
+
+    Object.values(cityData).forEach(categoryData => {
+      Object.values(categoryData).forEach(batchData => {
+        const clients = batchData.clients || [];
+        totalClients += clients.length;
+        totalAudited += clients.filter(c => c.hasAudit).length;
+      });
+    });
+
+    return { totalClients, totalAudited };
+  };
+
   // ── Loading ────────────────────────────────────────────────────────────────
   if (loading) {
     return (
@@ -80,7 +120,7 @@ export default function CRMView() {
 
   // ── Client detail view ─────────────────────────────────────────────────────
   if (selectedClient) {
-    const c     = selectedClient;
+    const c = selectedClient;
     const audit = c.audit;
     const avgScore = audit
       ? Math.round((audit.speed + audit.seo + audit.mobile + audit.security) / 4)
@@ -91,7 +131,7 @@ export default function CRMView() {
         {/* Breadcrumb */}
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
           <button onClick={() => { setSelectedClient(null); }} className="hover:text-foreground transition-colors flex items-center gap-1">
-            <ArrowLeft className="w-4 h-4" /> {selectedFolder}
+            <ArrowLeft className="w-4 h-4" /> {selectedCity} · {selectedCategory} - Folder {selectedBatch}
           </button>
           <span>/</span>
           <span className="text-foreground/85">{c.name}</span>
@@ -107,8 +147,18 @@ export default function CRMView() {
               <div>
                 <h1 className="text-2xl font-bold text-foreground">{c.name}</h1>
                 <p className="text-sm text-muted-foreground mt-1">{c.type} · {c.keyword}</p>
-                <div className="flex items-center gap-2 mt-2">
+                <div className="flex items-center gap-2 mt-2 flex-wrap">
                   <StatusBadge status={c.status} score={avgScore} />
+                  {c.country && (
+                    <span className="text-xs px-2 py-0.5 rounded-full bg-purple-500/10 text-purple-700 dark:text-purple-400 border border-purple-500/20">
+                      <Globe className="w-3 h-3 inline mr-1" /> {c.country}
+                    </span>
+                  )}
+                  {c.scrapeDate && (
+                    <span className="text-xs px-2 py-0.5 rounded-full bg-gray-500/10 text-gray-700 dark:text-gray-400 border border-gray-500/20">
+                      {c.scrapeDate} {c.scrapeTime || ''}
+                    </span>
+                  )}
                   {c.followUpSent && (
                     <span className="text-xs px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-700 dark:text-blue-400 border border-blue-500/20">
                       Follow-up Sent
@@ -140,13 +190,14 @@ export default function CRMView() {
             </h3>
             <div className="space-y-3">
               {[
-                { icon: MapPin,    label: "Location", value: c.location },
-                { icon: Globe,     label: "Website",  value: c.site },
-                { icon: Phone,     label: "Phone",    value: c.phone },
-                { icon: Mail,      label: "Email",    value: c.email },
-                { icon: Building2, label: "Type",     value: c.type },
-                { icon: Users,     label: "Employees", value: c.employees },
-                { icon: TrendingUp,label: "Revenue",  value: c.revenue },
+                { icon: MapPin, label: "Location", value: c.location },
+                { icon: Globe, label: "Country", value: c.country },
+                { icon: Globe, label: "Website", value: c.site },
+                { icon: Phone, label: "Phone", value: c.phone },
+                { icon: Mail, label: "Email", value: c.email },
+                { icon: Building2, label: "Type", value: c.type },
+                { icon: Users, label: "Employees", value: c.employees },
+                { icon: TrendingUp, label: "Revenue", value: c.revenue },
               ].filter(row => row.value && row.value !== "N/A").map(row => (
                 <div key={row.label} className="flex items-start gap-3">
                   <row.icon className="w-4 h-4 text-purple-400/70 mt-0.5 shrink-0" />
@@ -180,9 +231,21 @@ export default function CRMView() {
               </div>
             ) : (
               <div className="space-y-3">
-                <ScoreBar label="Speed"    value={audit.speed}    color="#7C3AED" />
-                <ScoreBar label="SEO"      value={audit.seo}      color="#06B6D4" />
-                <ScoreBar label="Mobile"   value={audit.mobile}   color="#10B981" />
+                <div className="flex gap-2 flex-wrap">
+                  {audit.country && (
+                    <span className="text-xs px-2 py-0.5 rounded-full bg-purple-500/10 text-purple-700 dark:text-purple-400 border border-purple-500/20">
+                      <Globe className="w-3 h-3 inline mr-1" /> {audit.country}
+                    </span>
+                  )}
+                  {audit.auditDate && (
+                    <span className="text-xs px-2 py-0.5 rounded-full bg-gray-500/10 text-gray-700 dark:text-gray-400 border border-gray-500/20">
+                      {audit.auditDate} {audit.auditTime || ''}
+                    </span>
+                  )}
+                </div>
+                <ScoreBar label="Speed" value={audit.speed} color="#7C3AED" />
+                <ScoreBar label="SEO" value={audit.seo} color="#06B6D4" />
+                <ScoreBar label="Mobile" value={audit.mobile} color="#10B981" />
                 <ScoreBar label="Security" value={audit.security} color="#F59E0B" />
                 <div className="pt-2 border-t border-border flex items-center justify-between text-xs">
                   <span className="text-muted-foreground">Overall Score</span>
@@ -235,91 +298,337 @@ export default function CRMView() {
     );
   }
 
-  // ── Folder → Client list ────────────────────────────────────────────────────
-  if (selectedFolder) {
-    const clients = grouped[selectedFolder] || [];
+  // ── Batch → Client list ────────────────────────────────────────────────────
+  if (selectedBatch && selectedCategory && selectedCity && selectedCountry) {
+    const countryData = grouped[selectedCountry] || {};
+    const cityData = countryData[selectedCity] || {};
+    const categoryData = cityData[selectedCategory] || {};
+    const batchData = categoryData[selectedBatch] || {};
+    const clients = batchData.clients || [];
+
     return (
       <div className="p-6 space-y-6">
         {/* Breadcrumb */}
         <div className="flex items-center gap-3">
-          <button onClick={() => setSelectedFolder(null)}
+          <button onClick={() => setSelectedBatch(null)}
             className="flex items-center gap-1.5 text-muted-foreground hover:text-foreground transition-colors text-sm">
             <ArrowLeft className="w-4 h-4" /> Back
           </button>
           <h1 className="text-xl font-bold text-foreground" style={{ fontFamily: "Orbitron, sans-serif" }}>
-            {selectedFolder}
+            {selectedCity} · {selectedCategory} - Folder {selectedBatch}
           </h1>
           <span className="text-xs text-muted-foreground/70 bg-secondary px-2 py-0.5 rounded-full">{clients.length} clients</span>
+          {batchData.scrapeDate && (
+            <span className="text-xs text-gray-600/70 bg-gray-500/10 px-2 py-0.5 rounded-full">
+              {batchData.scrapeDate} {batchData.scrapeTime || ''}
+            </span>
+          )}
         </div>
 
         {/* Table */}
         <GlassCard className="overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-white/5">
-                <tr>
-                  {["Company", "Location", "Website", "Type", "Score", "Audit", "Follow-up", "Meeting"].map(h => (
-                    <th key={h} className="px-4 py-3 text-left text-xs text-muted-foreground font-medium whitespace-nowrap">{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {clients.map((c, i) => {
-                  const score = c.audit
-                    ? Math.round((c.audit.speed + c.audit.seo + c.audit.mobile + c.audit.security) / 4)
-                    : c.score || 0;
-                  return (
-                    <motion.tr
-                      key={c._id}
-                      initial={{ opacity: 0, x: -10 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      transition={{ delay: i * 0.04 }}
-                      onClick={() => setSelectedClient(c)}
-                      className="border-t border-border hover:bg-secondary/50 transition-colors cursor-pointer"
-                    >
-                      <td className="px-4 py-3">
-                        <div className="font-medium text-foreground max-w-[200px] truncate">{c.name}</div>
-                        {c.phone && <div className="text-xs text-muted-foreground/70 mt-0.5">{c.phone}</div>}
-                      </td>
-                      <td className="px-4 py-3 text-muted-foreground text-xs max-w-[160px] truncate">{c.location}</td>
-                      <td className="px-4 py-3 text-xs">
-                        {c.site && c.site !== "N/A" ? (
-                          <span className="text-primary truncate block max-w-[140px]">{c.site}</span>
-                        ) : <span className="text-muted-foreground/50">—</span>}
-                      </td>
-                      <td className="px-4 py-3 text-muted-foreground text-xs">{c.type}</td>
-                      <td className="px-4 py-3">
-                        <StatusBadge status={c.status} score={score} />
-                      </td>
-                      <td className="px-4 py-3 text-center">
-                        {c.hasAudit
-                          ? <CheckCircle className="w-4 h-4 text-green-600 dark:text-green-400 mx-auto" />
-                          : <span className="text-muted-foreground/50 text-xs">—</span>}
-                      </td>
-                      <td className="px-4 py-3 text-center">
-                        {c.followUpSent
-                          ? <CheckCircle className="w-4 h-4 text-blue-600 dark:text-blue-400 mx-auto" />
-                          : <span className="text-muted-foreground/50 text-xs">—</span>}
-                      </td>
-                      <td className="px-4 py-3 text-center">
-                        {c.meetingBooked
-                          ? <CheckCircle className="w-4 h-4 text-cyan-600 dark:text-cyan-400 mx-auto" />
-                          : <span className="text-muted-foreground/50 text-xs">—</span>}
-                      </td>
-                    </motion.tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          {clients.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-12 text-muted-foreground/50 gap-3">
+              <FolderOpen className="w-12 h-12" />
+              <p className="text-sm">No clients in this batch</p>
+              <p className="text-xs text-muted-foreground/70">
+                No new clients were found in this scraping session
+              </p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-white/5">
+                  <tr>
+                    {["Company", "Location", "Country", "Scraped", "Website", "Type", "Score", "Audit", "Follow-up", "Meeting"].map(h => (
+                      <th key={h} className="px-4 py-3 text-left text-xs text-muted-foreground font-medium whitespace-nowrap">{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {clients.map((c, i) => {
+                    const score = c.audit
+                      ? Math.round((c.audit.speed + c.audit.seo + c.audit.mobile + c.audit.security) / 4)
+                      : c.score || 0;
+                    return (
+                      <motion.tr
+                        key={c._id}
+                        initial={{ opacity: 0, x: -10 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{ delay: i * 0.04 }}
+                        onClick={() => setSelectedClient(c)}
+                        className="border-t border-border hover:bg-secondary/50 transition-colors cursor-pointer"
+                      >
+                        <td className="px-4 py-3">
+                          <div className="font-medium text-foreground max-w-[200px] truncate">{c.name}</div>
+                          {c.phone && <div className="text-xs text-muted-foreground/70 mt-0.5">{c.phone}</div>}
+                        </td>
+                        <td className="px-4 py-3 text-muted-foreground text-xs max-w-[160px] truncate">{c.location}</td>
+                        <td className="px-4 py-3 text-muted-foreground text-xs">{c.country || 'Unknown'}</td>
+                        <td className="px-4 py-3 text-muted-foreground text-xs">
+                          {c.scrapeDate ? `${c.scrapeDate} ${c.scrapeTime || ''}` : '—'}
+                        </td>
+                        <td className="px-4 py-3 text-xs">
+                          {c.site && c.site !== "N/A" ? (
+                            <span className="text-primary truncate block max-w-[140px]">{c.site}</span>
+                          ) : <span className="text-muted-foreground/50">—</span>}
+                        </td>
+                        <td className="px-4 py-3 text-muted-foreground text-xs">{c.type}</td>
+                        <td className="px-4 py-3">
+                          <StatusBadge status={c.status} score={score} />
+                        </td>
+                        <td className="px-4 py-3 text-center">
+                          {c.hasAudit
+                            ? <CheckCircle className="w-4 h-4 text-green-600 dark:text-green-400 mx-auto" />
+                            : <span className="text-muted-foreground/50 text-xs">—</span>}
+                        </td>
+                        <td className="px-4 py-3 text-center">
+                          {c.followUpSent
+                            ? <CheckCircle className="w-4 h-4 text-blue-600 dark:text-blue-400 mx-auto" />
+                            : <span className="text-muted-foreground/50 text-xs">—</span>}
+                        </td>
+                        <td className="px-4 py-3 text-center">
+                          {c.meetingBooked
+                            ? <CheckCircle className="w-4 h-4 text-cyan-600 dark:text-cyan-400 mx-auto" />
+                            : <span className="text-muted-foreground/50 text-xs">—</span>}
+                        </td>
+                      </motion.tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
         </GlassCard>
       </div>
     );
   }
 
-  // ── Folder grid (default view) ─────────────────────────────────────────────
-  const folderKeys = Object.keys(grouped);
-  const total = Object.values(grouped).reduce((s, arr) => s + arr.length, 0);
+  // ── Country → City → Category → Batch grid ────────────────────────────────
+  if (selectedCategory && selectedCity && selectedCountry) {
+    const countryData = grouped[selectedCountry] || {};
+    const cityData = countryData[selectedCity] || {};
+    const categoryData = cityData[selectedCategory] || {};
+    const batchKeys = Object.keys(categoryData).sort((a, b) => parseInt(b) - parseInt(a));
+
+    return (
+      <div className="p-6 space-y-6">
+        {/* Breadcrumb */}
+        <div className="flex items-center gap-3">
+          <button onClick={() => setSelectedCategory(null)}
+            className="flex items-center gap-1.5 text-muted-foreground hover:text-foreground transition-colors text-sm">
+            <ArrowLeft className="w-4 h-4" /> Back
+          </button>
+          <h1 className="text-xl font-bold text-foreground" style={{ fontFamily: "Orbitron, sans-serif" }}>
+            <Folder className="w-5 h-5 inline mr-2" /> {selectedCity} · {selectedCategory}
+          </h1>
+        </div>
+
+        {batchKeys.length === 0 ? (
+          <GlassCard className="p-16 text-center">
+            <Folder className="w-16 h-16 text-purple-400/30 mx-auto mb-4" />
+            <p className="text-muted-foreground font-medium">No scrape batches yet</p>
+          </GlassCard>
+        ) : (
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+            {batchKeys.map((batchKey, i) => {
+              const batchData = categoryData[batchKey];
+              const clients = batchData.clients || [];
+              const audited = clients.filter(c => c.hasAudit).length;
+              const hotCount = clients.filter(c => (c.score || 0) >= 80).length;
+
+              return (
+                <motion.div
+                  key={batchKey}
+                  initial={{ opacity: 0, scale: 0.95 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  transition={{ delay: i * 0.06 }}
+                >
+                  <GlassCard
+                    className="p-6 cursor-pointer hover:bg-secondary/50 transition-all group"
+                    onClick={() => setSelectedBatch(batchKey)}
+                  >
+                    <div className="flex items-start justify-between">
+                      <Folder className="w-12 h-12 text-primary mb-3 transition-colors" />
+                      <span className="text-xs px-2 py-1 rounded-full bg-purple-500/20 text-purple-700 dark:text-purple-400 font-bold">
+                        {batchKey}
+                      </span>
+                    </div>
+                    <h3 className="text-base font-semibold text-foreground truncate">
+                      {selectedCategory} - Folder {batchKey}
+                    </h3>
+                    <p className="text-sm text-muted-foreground mt-1">
+                      {clients.length} client{clients.length !== 1 ? "s" : ""}
+                    </p>
+                    <div className="flex gap-2 mt-3 flex-wrap">
+                      {audited > 0 && (
+                        <span className="text-xs px-1.5 py-0.5 rounded bg-cyan-500/10 text-cyan-700 dark:text-cyan-400 border border-cyan-500/20">
+                          {audited} audited
+                        </span>
+                      )}
+                      {hotCount > 0 && (
+                        <span className="text-xs px-1.5 py-0.5 rounded bg-green-500/10 text-green-700 dark:text-green-400 border border-green-500/20">
+                          {hotCount} hot
+                        </span>
+                      )}
+                      {batchData.scrapeDate && (
+                        <span className="text-xs px-1.5 py-0.5 rounded bg-gray-500/10 text-gray-700 dark:text-gray-400 border border-gray-500/20">
+                          {batchData.scrapeDate}
+                        </span>
+                      )}
+                    </div>
+                  </GlassCard>
+                </motion.div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // ── Country → City grid ──────────────────────────────────────────────────────
+  if (selectedCountry && !selectedCity) {
+    const countryData = grouped[selectedCountry] || {};
+    const cityKeys = Object.keys(countryData);
+    const { totalClients, totalAudited } = getCountryStats(selectedCountry);
+
+    return (
+      <div className="p-6 space-y-6">
+        {/* Breadcrumb */}
+        <div className="flex items-center gap-3">
+          <button onClick={() => setSelectedCountry(null)}
+            className="flex items-center gap-1.5 text-muted-foreground hover:text-foreground transition-colors text-sm">
+            <ArrowLeft className="w-4 h-4" /> Back
+          </button>
+          <h1 className="text-xl font-bold text-foreground" style={{ fontFamily: "Orbitron, sans-serif" }}>
+            <Globe className="w-5 h-5 inline mr-2" /> {selectedCountry}
+          </h1>
+          <span className="text-xs text-muted-foreground/70 bg-secondary px-2 py-0.5 rounded-full">{totalClients} clients</span>
+          <span className="text-xs text-cyan-600/70 bg-cyan-500/10 px-2 py-0.5 rounded-full">{totalAudited} audited</span>
+        </div>
+
+        {cityKeys.length === 0 ? (
+          <GlassCard className="p-16 text-center">
+            <Building className="w-16 h-16 text-purple-400/30 mx-auto mb-4" />
+            <p className="text-muted-foreground font-medium">No cities for this country yet</p>
+          </GlassCard>
+        ) : (
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+            {cityKeys.map((key, i) => {
+              const { totalClients: cityTotalClients, totalAudited: cityTotalAudited } = getCityStats(selectedCountry, key);
+              const categoryCount = Object.keys(countryData[key] || {}).length;
+
+              return (
+                <motion.div
+                  key={key}
+                  initial={{ opacity: 0, scale: 0.95 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  transition={{ delay: i * 0.06 }}
+                >
+                  <GlassCard
+                    className="p-6 cursor-pointer hover:bg-secondary/50 transition-all group"
+                    onClick={() => setSelectedCity(key)}
+                  >
+                    <Building className="w-12 h-12 text-primary mb-3 transition-colors" />
+                    <h3 className="text-base font-semibold text-foreground truncate">{key}</h3>
+                    <p className="text-sm text-muted-foreground mt-1">
+                      {cityTotalClients} client{cityTotalClients !== 1 ? "s" : ""}
+                    </p>
+                    <div className="flex gap-2 mt-3 flex-wrap">
+                      <span className="text-xs px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-700 dark:text-blue-400 border border-blue-500/20">
+                        {categoryCount} categor{categoryCount !== 1 ? "ies" : "y"}
+                      </span>
+                      {cityTotalAudited > 0 && (
+                        <span className="text-xs px-1.5 py-0.5 rounded bg-cyan-500/10 text-cyan-700 dark:text-cyan-400 border border-cyan-500/20">
+                          {cityTotalAudited} audited
+                        </span>
+                      )}
+                    </div>
+                  </GlassCard>
+                </motion.div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // ── Country → City → Category grid ────────────────────────────────────────
+  if (selectedCity && selectedCountry) {
+    const countryData = grouped[selectedCountry] || {};
+    const cityData = countryData[selectedCity] || {};
+    const categoryKeys = Object.keys(cityData);
+    const { totalClients, totalAudited } = getCityStats(selectedCountry, selectedCity);
+
+    return (
+      <div className="p-6 space-y-6">
+        {/* Breadcrumb */}
+        <div className="flex items-center gap-3">
+          <button onClick={() => setSelectedCity(null)}
+            className="flex items-center gap-1.5 text-muted-foreground hover:text-foreground transition-colors text-sm">
+            <ArrowLeft className="w-4 h-4" /> Back
+          </button>
+          <h1 className="text-xl font-bold text-foreground" style={{ fontFamily: "Orbitron, sans-serif" }}>
+            <Building className="w-5 h-5 inline mr-2" /> {selectedCity}, {selectedCountry}
+          </h1>
+          <span className="text-xs text-muted-foreground/70 bg-secondary px-2 py-0.5 rounded-full">{totalClients} clients</span>
+          <span className="text-xs text-cyan-600/70 bg-cyan-500/10 px-2 py-0.5 rounded-full">{totalAudited} audited</span>
+        </div>
+
+        {categoryKeys.length === 0 ? (
+          <GlassCard className="p-16 text-center">
+            <Folder className="w-16 h-16 text-purple-400/30 mx-auto mb-4" />
+            <p className="text-muted-foreground font-medium">No categories for this city yet</p>
+          </GlassCard>
+        ) : (
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+            {categoryKeys.map((key, i) => {
+              const categoryData = cityData[key];
+              // Calculate total clients for this category
+              let categoryTotalClients = 0;
+              Object.values(categoryData).forEach(batchData => {
+                categoryTotalClients += (batchData.clients || []).length;
+              });
+
+              return (
+                <motion.div
+                  key={key}
+                  initial={{ opacity: 0, scale: 0.95 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  transition={{ delay: i * 0.06 }}
+                >
+                  <GlassCard
+                    className="p-6 cursor-pointer hover:bg-secondary/50 transition-all group"
+                    onClick={() => setSelectedCategory(key)}
+                  >
+                    <Folder className="w-12 h-12 text-primary mb-3 transition-colors" />
+                    <h3 className="text-base font-semibold text-foreground truncate">{key}</h3>
+                    <p className="text-sm text-muted-foreground mt-1">
+                      {categoryTotalClients} client{categoryTotalClients !== 1 ? "s" : ""}
+                    </p>
+                    <div className="flex gap-2 mt-3 flex-wrap">
+                      <span className="text-xs px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-700 dark:text-blue-400 border border-blue-500/20">
+                        {Object.keys(categoryData).length} batches
+                      </span>
+                    </div>
+                  </GlassCard>
+                </motion.div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // ── Country grid (default view) ─────────────────────────────────────────────
+  const countryKeys = Object.keys(grouped);
+  const total = countryKeys.reduce((sum, countryKey) => {
+    const { totalClients } = getCountryStats(countryKey);
+    return sum + totalClients;
+  }, 0);
 
   return (
     <div className="p-6 space-y-6">
@@ -330,7 +639,7 @@ export default function CRMView() {
             CRM
           </h1>
           <p className="text-sm text-muted-foreground mt-0.5">
-            {total} clients across {folderKeys.length} folder{folderKeys.length !== 1 ? "s" : ""}
+            {total} clients across {countryKeys.length} countr{countryKeys.length !== 1 ? "ies" : "y"}
           </p>
         </div>
         <GlowButton variant="secondary" onClick={fetchData}>
@@ -344,9 +653,9 @@ export default function CRMView() {
         </div>
       )}
 
-      {folderKeys.length === 0 ? (
+      {countryKeys.length === 0 ? (
         <GlassCard className="p-16 text-center">
-          <Folder className="w-16 h-16 text-purple-400/30 mx-auto mb-4" />
+          <Globe className="w-16 h-16 text-purple-400/30 mx-auto mb-4" />
           <p className="text-muted-foreground font-medium">No CRM clients yet</p>
           <p className="text-muted-foreground/70 text-sm mt-2 max-w-md mx-auto">
             Scrape leads using the Scraper page. The system will automatically audit each lead and save them to CRM.
@@ -354,10 +663,8 @@ export default function CRMView() {
         </GlassCard>
       ) : (
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-          {folderKeys.map((key, i) => {
-            const clients = grouped[key];
-            const audited = clients.filter(c => c.hasAudit).length;
-            const hotCount = clients.filter(c => (c.score || 0) >= 80).length;
+          {countryKeys.map((key, i) => {
+            const { totalClients, totalAudited } = getCountryStats(key);
             return (
               <motion.div
                 key={key}
@@ -367,22 +674,17 @@ export default function CRMView() {
               >
                 <GlassCard
                   className="p-6 cursor-pointer hover:bg-secondary/50 transition-all group"
-                  onClick={() => setSelectedFolder(key)}
+                  onClick={() => setSelectedCountry(key)}
                 >
-                  <Folder className="w-12 h-12 text-primary mb-3 transition-colors" />
+                  <Globe className="w-12 h-12 text-primary mb-3 transition-colors" />
                   <h3 className="text-base font-semibold text-foreground truncate">{key}</h3>
                   <p className="text-sm text-muted-foreground mt-1">
-                    {clients.length} client{clients.length !== 1 ? "s" : ""}
+                    {totalClients} client{totalClients !== 1 ? "s" : ""}
                   </p>
                   <div className="flex gap-2 mt-3 flex-wrap">
-                    {audited > 0 && (
+                    {totalAudited > 0 && (
                       <span className="text-xs px-1.5 py-0.5 rounded bg-cyan-500/10 text-cyan-700 dark:text-cyan-400 border border-cyan-500/20">
-                        {audited} audited
-                      </span>
-                    )}
-                    {hotCount > 0 && (
-                      <span className="text-xs px-1.5 py-0.5 rounded bg-green-500/10 text-green-700 dark:text-green-400 border border-green-500/20">
-                        {hotCount} hot
+                        {totalAudited} audited
                       </span>
                     )}
                   </div>
