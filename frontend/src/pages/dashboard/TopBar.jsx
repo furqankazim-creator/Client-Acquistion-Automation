@@ -22,10 +22,10 @@ export default function TopBar({ view }) {
         <span className="text-foreground/80 capitalize">{view.replace("-", " ")}</span>
       </div>
       <div className="flex items-center gap-3">
-        <div className="hidden sm:flex items-center gap-2 bg-input-background rounded-xl px-3 py-2 border border-border">
+        {/* <div className="hidden sm:flex items-center gap-2 bg-input-background rounded-xl px-3 py-2 border border-border">
           <Search className="w-3.5 h-3.5 text-muted-foreground" />
           <input placeholder="Search leads..." className="bg-transparent text-sm text-foreground/70 placeholder-muted-foreground outline-none w-32 font-[Inter]" />
-        </div>
+        </div> */}
         <ThemeToggle />
         <div className="relative">
           <button onClick={() => setNotifOpen(!notifOpen)} className="relative w-8 h-8 rounded-xl bg-input-background border border-border flex items-center justify-center hover:bg-secondary transition-colors">

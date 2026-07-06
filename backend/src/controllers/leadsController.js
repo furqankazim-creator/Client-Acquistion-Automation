@@ -1,6 +1,7 @@
 
 const Lead = require('../models/Lead');
 const Audit = require('../models/Audit');
+const Email = require('../models/Email');
 const emailService = require('../utils/emailService');
 
 // @desc    Get all active leads (isInLeads: true)
@@ -241,6 +242,18 @@ exports.sendEmail = async (req, res) => {
 
     // Send it
     await emailService.sendEmail({ to: recipient, subject, body, extraHtml });
+
+    // Save email to our database
+    await Email.create({
+      user: req.user._id,
+      lead: lead._id,
+      type: 'sent',
+      subject,
+      body,
+      from: req.user.email || 'you@example.com',
+      to: recipient,
+      timestamp: new Date()
+    });
 
     // Update lead tracking
     const now = new Date();

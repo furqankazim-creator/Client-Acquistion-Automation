@@ -1,84 +1,176 @@
-// Country → major cities, used to drive the Scraper's cascading
-// Country then City selects (SerpApi searches work best with a real city).
+// Country → major cities data (sorted alphabetically A-Z)
 export const COUNTRIES_CITIES = {
   "United States": [
-    "New York", "Los Angeles", "Chicago", "Houston", "Phoenix",
-    "Philadelphia", "San Antonio", "San Diego", "Dallas", "Austin",
-    "San Francisco", "Seattle", "Miami", "Boston", "Atlanta", "Denver",
+    "Albuquerque", "Atlanta", "Austin", "Baltimore", "Boston",
+    "Charlotte", "Chicago", "Colorado Springs", "Columbus", "Dallas",
+    "Denver", "Detroit", "Fort Worth", "Fresno", "Houston",
+    "Indianapolis", "Jacksonville", "Kansas City", "Las Vegas", "Long Beach",
+    "Los Angeles", "Louisville", "Memphis", "Miami", "Minneapolis",
+    "Nashville", "New Orleans", "New York", "Oakland", "Oklahoma City",
+    "Orlando", "Phoenix", "Portland", "Raleigh", "Sacramento",
+    "San Antonio", "San Diego", "San Francisco", "San Jose", "Seattle",
+    "St. Louis", "Tampa", "Tucson", "Virginia Beach", "Washington",
+    "Wichita"
   ],
   "United Kingdom": [
-    "London", "Manchester", "Birmingham", "Leeds", "Glasgow",
-    "Liverpool", "Edinburgh", "Bristol", "Sheffield", "Newcastle",
+    "Aberdeen", "Belfast", "Birmingham", "Blackpool", "Bradford",
+    "Brighton", "Bristol", "Cambridge", "Cardiff", "Coventry",
+    "Derby", "Edinburgh", "Glasgow", "Leeds", "Leicester",
+    "Liverpool", "London", "Manchester", "Newcastle", "Norwich",
+    "Nottingham", "Oxford", "Peterborough", "Plymouth", "Portsmouth",
+    "Sheffield", "Southampton", "Stoke-on-Trent", "Swansea", "Wolverhampton",
+    "York"
   ],
   "Canada": [
-    "Toronto", "Vancouver", "Montreal", "Calgary", "Ottawa",
-    "Edmonton", "Winnipeg", "Quebec City", "Hamilton", "Victoria",
+    "Calgary", "Charlottetown", "Edmonton", "Fredericton", "Gatineau",
+    "Halifax", "Hamilton", "London", "Markham", "Mississauga",
+    "Montreal", "Ottawa", "Quebec City", "Regina", "Saskatoon",
+    "St. John's", "Surrey", "Toronto", "Vancouver", "Vaughan",
+    "Victoria", "Windsor", "Winnipeg"
   ],
   "Australia": [
-    "Sydney", "Melbourne", "Brisbane", "Perth", "Adelaide",
-    "Gold Coast", "Canberra", "Newcastle", "Hobart", "Darwin",
+    "Adelaide", "Albury", "Bendigo", "Brisbane", "Cairns",
+    "Canberra", "Central Coast", "Darwin", "Geelong", "Gold Coast",
+    "Hobart", "Launceston", "Melbourne", "Newcastle", "Perth",
+    "Sunshine Coast", "Sydney", "Townsville", "Toowoomba", "Wollongong"
   ],
   "Pakistan": [
-    "Karachi", "Lahore", "Islamabad", "Rawalpindi", "Faisalabad",
-    "Multan", "Peshawar", "Quetta", "Sialkot", "Gujranwala",
+    "Abbottabad", "Attock", "Badin", "Bahawalpur", "Bhimber",
+    "Chiniot", "Dadu", "Daska", "Dera Ghazi Khan", "Faisalabad",
+    "Gujranwala", "Gujrat", "Hyderabad", "Islamabad", "Jacobabad",
+    "Jhang", "Karachi", "Kashmore", "Khairpur", "Kotli",
+    "Lahore", "Larkana", "Mandi Bahauddin", "Mingora", "Mirpur",
+    "Multan", "Muzaffarabad", "Nawabshah", "Nowshera", "Okara",
+    "Peshawar", "Quetta", "Rahim Yar Khan", "Rawalpindi", "Sahiwal",
+    "Sanghar", "Sargodha", "Sialkot", "Sukkur", "Thatta",
+    "Umerkot"
   ],
   "India": [
-    "Mumbai", "Delhi", "Bengaluru", "Hyderabad", "Chennai",
-    "Kolkata", "Pune", "Ahmedabad", "Jaipur", "Surat",
+    "Agra", "Ahmedabad", "Aligarh", "Amritsar", "Aurangabad",
+    "Bareilly", "Bhopal", "Bhubaneswar", "Chandigarh", "Chennai",
+    "Coimbatore", "Delhi", "Dhanbad", "Faridabad", "Ghaziabad",
+    "Gwalior", "Hubli-Dharwad", "Hyderabad", "Indore", "Jabalpur",
+    "Jaipur", "Jamshedpur", "Kanpur", "Kochi", "Kolkata",
+    "Lucknow", "Ludhiana", "Madurai", "Meerut", "Mumbai",
+    "Nagpur", "Nashik", "Navi Mumbai", "Patna", "Pune",
+    "Raipur", "Rajkot", "Ranchi", "Srinagar", "Surat",
+    "Thane", "Tiruchirappalli", "Varanasi", "Vijayawada", "Visakhapatnam"
   ],
   "United Arab Emirates": [
-    "Dubai", "Abu Dhabi", "Sharjah", "Ajman", "Ras Al Khaimah", "Fujairah",
+    "Abu Dhabi", "Ajman", "Al Ain", "Dubai", "Fujairah",
+    "Khor Fakkan", "Kalba", "Madinat Zayed", "Ras Al Khaimah", "Sharjah",
+    "Umm Al-Quwain", "Delma", "Ruwais", "Ghayathi"
   ],
   "Saudi Arabia": [
-    "Riyadh", "Jeddah", "Mecca", "Medina", "Dammam", "Khobar",
+    "Abha", "Al-Hofuf", "Al-Madinah", "Al-Qassim", "Bisha",
+    "Buraydah", "Dammam", "Gizan", "Hail", "Jeddah",
+    "Jizan", "Khamis Mushait", "Khobar", "Makkah", "Medina",
+    "Najran", "Riyadh", "Taif", "Tabuk"
   ],
   "Germany": [
-    "Berlin", "Munich", "Hamburg", "Frankfurt", "Cologne",
-    "Stuttgart", "Dusseldorf", "Leipzig",
+    "Augsburg", "Berlin", "Bielefeld", "Bochum", "Bonn",
+    "Bremen", "Cologne", "Darmstadt", "Dortmund", "Dresden",
+    "Duisburg", "Dusseldorf", "Essen", "Erfurt", "Frankfurt",
+    "Freiburg", "Hamburg", "Hannover", "Heidelberg", "Karlsruhe",
+    "Kiel", "Leipzig", "Lübeck", "Mainz", "Mannheim",
+    "München", "Munich", "Münster", "Nuremberg", "Potsdam",
+    "Stuttgart", "Wiesbaden", "Wuppertal"
   ],
   "France": [
-    "Paris", "Marseille", "Lyon", "Toulouse", "Nice", "Nantes", "Strasbourg",
+    "Angers", "Bordeaux", "Brest", "Caen", "Cannes",
+    "Dijon", "Grenoble", "Le Havre", "Le Mans", "Lille",
+    "Limoges", "Lyon", "Marseille", "Montpellier", "Nancy",
+    "Nantes", "Nice", "Orléans", "Paris", "Rennes",
+    "Reims", "Rouen", "Saint-Étienne", "Strasbourg", "Toulon",
+    "Toulouse", "Valenciennes"
   ],
   "Spain": [
-    "Madrid", "Barcelona", "Valencia", "Seville", "Bilbao", "Malaga",
+    "Alicante", "Barcelona", "Bilbao", "Córdoba", "Granada",
+    "Hospitalet de Llobregat", "Las Palmas de Gran Canaria", "Málaga",
+    "Madrid", "Murcia", "Oviedo", "Palma de Mallorca", "Pamplona",
+    "San Sebastián", "Sevilla", "Seville", "Santa Cruz de Tenerife",
+    "Tarragona", "Valencia", "Valladolid", "Vigo", "Vitoria-Gasteiz",
+    "Zaragoza"
   ],
   "Italy": [
-    "Rome", "Milan", "Naples", "Turin", "Florence", "Bologna",
+    "Bari", "Bergamo", "Bologna", "Brescia", "Catania",
+    "Florence", "Genoa", "Milan", "Modena", "Naples",
+    "Padua", "Palermo", "Parma", "Perugia", "Ravenna",
+    "Reggio Calabria", "Reggio Emilia", "Rome", "Salerno", "Turin",
+    "Trieste", "Venice", "Verona"
   ],
   "Netherlands": [
-    "Amsterdam", "Rotterdam", "The Hague", "Utrecht", "Eindhoven",
+    "Almere", "Amsterdam", "Arnhem", "Breda", "Dordrecht",
+    "Eindhoven", "Enschede", "Groningen", "Haarlem", "Hague",
+    "Leiden", "Maastricht", "Nijmegen", "Rotterdam", "The Hague",
+    "Tilburg", "Utrecht", "Zaanstad"
   ],
   "Bangladesh": [
-    "Dhaka", "Chittagong", "Khulna", "Rajshahi", "Sylhet",
+    "Barisal", "Bogra", "Chittagong", "Comilla", "Cox's Bazar",
+    "Dhaka", "Faridpur", "Gazipur", "Jessore", "Khulna",
+    "Kushtia", "Mymensingh", "Narayanganj", "Pabna", "Rajshahi",
+    "Rangpur", "Sylhet", "Tangail"
   ],
-  "Singapore": ["Singapore"],
+  "Singapore": [
+    "Bedok", "Punggol", "Sengkang", "Singapore", "Tampines",
+    "Woodlands", "Yishun", "Bukit Batok", "Choa Chu Kang", "Hougang",
+    "Ang Mo Kio", "Tampines", "Toa Payoh", "Kallang", "Queenstown"
+  ],
   "Malaysia": [
-    "Kuala Lumpur", "George Town", "Johor Bahru", "Ipoh", "Shah Alam",
+    "Alor Setar", "Ipoh", "Johor Bahru", "Klang", "Kota Kinabalu",
+    "Kuala Lumpur", "Kuala Terengganu", "Malacca", "Malacca City",
+    "Miri", "Petaling Jaya", "Penang", "Shah Alam", "Sibu",
+    "Seremban", "Kuantan", "Sandakan", "Tawau"
   ],
   "South Africa": [
-    "Johannesburg", "Cape Town", "Durban", "Pretoria", "Port Elizabeth",
+    "Benoni", "Bloemfontein", "Cape Town", "Durban", "East London",
+    "Germiston", "Johannesburg", "Polokwane", "Port Elizabeth",
+    "Pretoria", "Soweto", "Vereeniging", "Welkom"
   ],
   "Nigeria": [
-    "Lagos", "Abuja", "Kano", "Ibadan", "Port Harcourt",
+    "Abeokuta", "Abuja", "Benin City", "Calabar", "Enugu",
+    "Ibadan", "Jos", "Kaduna", "Kano", "Lagos",
+    "Maiduguri", "Mushin", "Onitsha", "Ogbomosho", "Owerri",
+    "Port Harcourt", "Sokoto", "Umuahia", "Uyo", "Warri",
+    "Yola", "Zaria"
   ],
   "Egypt": [
-    "Cairo", "Alexandria", "Giza", "Sharm El Sheikh", "Luxor",
+    "Alexandria", "Aswan", "Assiut", "Cairo", "Damanhur",
+    "El-Mahalla El-Kubra", "Giza", "Hurghada", "Ismailia",
+    "Luxor", "Mansoura", "Port Said", "Suez", "Tanta",
+    "Qena", "Sharm El Sheikh", "Sohag"
   ],
   "Turkey": [
-    "Istanbul", "Ankara", "Izmir", "Bursa", "Antalya",
+    "Adana", "Ankara", "Antalya", "Balikesir", "Batman",
+    "Bursa", "Denizli", "Diyarbakır", "Erzurum", "Eskişehir",
+    "Gaziantep", "Istanbul", "Izmir", "Kayseri", "Konya",
+    "Malatya", "Mersin", "Samsun", "Sivas", "Şanlıurfa",
+    "Trabzon", "Van"
   ],
   "New Zealand": [
-    "Auckland", "Wellington", "Christchurch", "Hamilton", "Dunedin",
+    "Auckland", "Christchurch", "Dunedin", "Hamilton", "Hastings",
+    "Invercargill", "Lower Hutt", "Napier", "Nelson", "New Plymouth",
+    "Palmerston North", "Queenstown", "Rotorua", "Tauranga", "Upper Hutt",
+    "Wellington", "Whangarei"
   ],
   "Ireland": [
-    "Dublin", "Cork", "Limerick", "Galway",
+    "Bray", "Cork", "Drogheda", "Dublin", "Dundalk",
+    "Galway", "Kilkenny", "Limerick", "Navan", "Swords",
+    "Waterford"
   ],
   "Philippines": [
-    "Manila", "Quezon City", "Cebu City", "Davao City",
+    "Antipolo", "Cagayan de Oro", "Caloocan", "Cebu City",
+    "Davao City", "General Santos", "Manila", "Pasig", "Quezon City",
+    "Taguig", "Zamboanga City"
   ],
   "Indonesia": [
-    "Jakarta", "Surabaya", "Bandung", "Medan", "Bali (Denpasar)",
-  ],
+    "Balikpapan", "Banda Aceh", "Bandung", "Banjarmasin",
+    "Batam", "Bekasi", "Bogor", "Cirebon", "Denpasar",
+    "Depok", "Jakarta", "Jambi", "Kendari", "Makassar",
+    "Malang", "Medan", "Palembang", "Pekanbaru", "Pontianak",
+    "Semarang", "Solo", "Surabaya", "Tangerang", "Tasikmalaya",
+    "Yogyakarta"
+  ]
 };
 
 export const COUNTRY_LIST = Object.keys(COUNTRIES_CITIES).sort();

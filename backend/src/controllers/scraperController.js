@@ -646,36 +646,155 @@ exports.getAuditByLead = async (req, res) => {
   }
 };
 
-// @desc    Get audits grouped by lead type (for folders)
+// Helper function to normalize country/city names (same as in CRM)
+function normalizeCountryAudit(country) {
+  if (!country) return 'Unknown';
+  let normalized = country.trim().toLowerCase();
+  // Capitalize first letter of each word
+  normalized = normalized.replace(/\b\w/g, l => l.toUpperCase());
+  return normalized || 'Unknown';
+}
+
+// @desc    Get audits grouped by audit date (like CRM)
 // @route   GET /api/scraper/audits/grouped
 // @access   Private
 exports.getGroupedAudits = async (req, res) => {
   try {
     console.log('🔍 getGroupedAudits called by user:', req.user._id);
-    // Get all leads for user first
-    const leads = await Lead.find({ user: req.user._id });
+    const userId = req.user._id;
+
+    // Step 1: Get ALL leads for user
+    const leads = await Lead.find({ user: userId }).sort({ createdAt: -1 });
     console.log('📋 Found', leads.length, 'leads for user');
-    console.log('📋 Leads details:', leads.map(lead => ({ name: lead.name, keyword: lead.keyword, type: lead.type })));
+
+    // Step 2: Get ALL audits for user, newest first
+    const audits = await Audit.find({ user: userId }).sort({ createdAt: -1 }).populate('lead', 'name type location site country city keyword');
     
-    // Group leads by the search keyword used (fallback to type for older leads)
-    const grouped = leads.reduce((acc, lead) => {
-      const key = lead.keyword || lead.type || 'Other';
-      console.log('📂 Grouping lead', lead.name, 'under key:', key);
-      if (!acc[key]) {
-        acc[key] = [];
+    // Build a map: leadId → latest audit (for quick lookup)
+    const auditMap = new Map();
+    audits.forEach(audit => {
+      const key = String(audit.lead?._id || audit.lead); // handle both cases
+      if (!auditMap.has(key)) { // keep the latest one (since sorted descending)
+        auditMap.set(key, audit);
       }
+    });
+
+    // Step 3: Also get scrape histories so we can group by scrape session / batch
+    const scrapeHistories = await ScrapeHistory.find({ user: userId }).sort({ createdAt: -1 });
+
+    // Now, group everything by date first (like CRM!)
+    const dateGrouped = {};
+
+    // First, seed all the scrape history entries (even if no audit yet!)
+    scrapeHistories.forEach(history => {
+      const dateKey = history.scrapeDate || 'Unknown Date';
+      if (!dateGrouped[dateKey]) {
+        dateGrouped[dateKey] = [];
+      }
+      // Create an audit session entry
+      const session = {
+        country: normalizeCountryAudit(history.country),
+        city: normalizeCountryAudit(history.city),
+        category: history.keyword || 'Other',
+        batchNumber: history.batchNumber,
+        scrapeDate: history.scrapeDate,
+        scrapeTime: history.scrapeTime,
+        clients: [],
+      };
+      dateGrouped[dateKey].push(session);
+    });
+
+    // Now add each lead to the matching session
+    leads.forEach(lead => {
+      const country = normalizeCountryAudit(lead.country);
+      const city = normalizeCountryAudit(lead.city);
+      const category = lead.keyword || lead.type || 'Other';
+      const batchNumber = lead.batchNumber || 1;
+      const dateKey = lead.scrapeDate || 'Unknown Date';
+
+      const audit = auditMap.get(String(lead._id)) || null;
+
+      // Create a client object with audit info
+      const clientObj = {
+        ...lead.toObject(),
+        audit,
+        hasAudit: !!audit,
+      };
+
+      // Find the matching session
+      if (dateGrouped[dateKey]) {
+        const session = dateGrouped[dateKey].find(s =>
+          s.country === country &&
+          s.city === city &&
+          s.category === category &&
+          s.batchNumber === batchNumber
+        );
+        if (session) {
+          session.clients.push(clientObj);
+        } else {
+          // Create new session for this lead if no scrape history match
+          dateGrouped[dateKey].push({
+            country,
+            city,
+            category,
+            batchNumber,
+            scrapeDate: lead.scrapeDate,
+            scrapeTime: lead.scrapeTime,
+            clients: [clientObj],
+          });
+        }
+      } else {
+        // Create new date and session
+        dateGrouped[dateKey] = [{
+          country,
+          city,
+          category,
+          batchNumber,
+          scrapeDate: lead.scrapeDate,
+          scrapeTime: lead.scrapeTime,
+          clients: [clientObj],
+        }];
+      }
+    });
+
+    // Step 4: Sort the dates in descending order (newest first!)
+    const sortedDateKeys = Object.keys(dateGrouped).sort((a, b) => {
+      if (a === 'Unknown Date') return 1;
+      if (b === 'Unknown Date') return -1;
+      return new Date(b) - new Date(a);
+    });
+
+    // Step 5: Sort clients inside each session (newest first!)
+    sortedDateKeys.forEach(dateKey => {
+      dateGrouped[dateKey].forEach(session => {
+        session.clients.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+      });
+    });
+
+    // Step 6: Build final data structure!
+    const finalData = {};
+    sortedDateKeys.forEach(dateKey => {
+      finalData[dateKey] = dateGrouped[dateKey];
+    });
+
+    // Also keep the original groupedLeads for backwards compatibility (just in case!)
+    const originalGrouped = leads.reduce((acc, lead) => {
+      const key = lead.keyword || lead.type || 'Other';
+      if (!acc[key]) acc[key] = [];
       acc[key].push(lead);
       return acc;
     }, {});
 
-    console.log('📁 Final grouped leads:', Object.keys(grouped));
     res.status(200).json({
       status: 'success',
-      data: { groupedLeads: grouped }
+      data: { 
+        dateGrouped: finalData, 
+        groupedLeads: originalGrouped // for backwards compatibility
+      }
     });
   } catch (error) {
     console.error('❌ Grouped audits error:', error);
-    res.status(500).json({ status: 'error', message: 'Failed to get grouped leads' });
+    res.status(500).json({ status: 'error', message: 'Failed to get grouped audits' });
   }
 };
 

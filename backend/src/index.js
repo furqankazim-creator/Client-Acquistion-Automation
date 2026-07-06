@@ -64,6 +64,8 @@ const aiRoutes = require('./routes/aiRoutes');
 const analyticsRoutes = require('./routes/analyticsRoutes');
 const meetingRoutes   = require('./routes/meetingRoutes');
 const crmRoutes       = require('./routes/crmRoutes');
+const locationRoutes  = require('./routes/locationRoutes');
+const emailRoutes     = require('./routes/emailRoutes');
 console.log('Routes loaded, mounting...');
 app.use('/api/auth', authRoutes);
 app.use('/api/leads', leadsRoutes);
@@ -72,6 +74,8 @@ app.use('/api/ai', aiRoutes);
 app.use('/api/analytics', analyticsRoutes);
 app.use('/api/meetings', meetingRoutes);
 app.use('/api/crm', crmRoutes);
+app.use('/api/locations', locationRoutes);
+app.use('/api/emails', emailRoutes);
 console.log('Routes mounted successfully!');
 
 // Error handling middleware

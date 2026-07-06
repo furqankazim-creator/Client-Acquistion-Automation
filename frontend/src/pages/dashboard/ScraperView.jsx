@@ -1,23 +1,98 @@
-import { useState, useEffect } from "react";
-import { Search, Filter, Download, CheckCircle, Globe, MapPin, Phone, Mail, Check, Link2, X } from "lucide-react";
+import { useState, useEffect, useRef } from "react";
+import { Search, Filter, Download, CheckCircle, Globe, MapPin, Phone, Mail, Check, Link2, X, ChevronDown, ChevronUp } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { GlowButton, GlassCard } from "../../utils/helpers";
-import { scraperAPI, leadsAPI } from "../../services/api";
-import { COUNTRY_LIST, COUNTRIES_CITIES } from "../../data/countriesCities";
+import { scraperAPI, locationAPI } from "../../services/api";
 
 export default function ScraperView() {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCountry, setSelectedCountry] = useState("");
   const [selectedCity, setSelectedCity] = useState("");
+  const [countries, setCountries] = useState([]);
+  const [availableCities, setAvailableCities] = useState([]);
+  const [allCities, setAllCities] = useState([]);
+  const [citySearchQuery, setCitySearchQuery] = useState("");
+  const [countrySearchQuery, setCountrySearchQuery] = useState("");
+  const [loadingCountries, setLoadingCountries] = useState(true);
+  const [loadingCities, setLoadingCities] = useState(false);
+  const [isCityDropdownOpen, setIsCityDropdownOpen] = useState(false);
+  const [isCountryDropdownOpen, setIsCountryDropdownOpen] = useState(false);
+  const cityDropdownRef = useRef(null);
+  const countryDropdownRef = useRef(null);
+  
   // "City, Country" — built from the two selects, kept as `location` since
   // that's the string the backend/SerpApi search and country-grouping expect.
   const location = selectedCity && selectedCountry ? `${selectedCity}, ${selectedCountry}` : "";
-  const availableCities = selectedCountry ? (COUNTRIES_CITIES[selectedCountry] || []) : [];
 
-  const handleCountryChange = (country) => {
+  // Filter cities based on search query
+  const filteredCities = allCities.filter(city => 
+    city.toLowerCase().includes(citySearchQuery.toLowerCase())
+  );
+  // Filter countries based on search query
+  const filteredCountries = countries.filter(country => 
+    country.toLowerCase().includes(countrySearchQuery.toLowerCase())
+  );
+
+  // Fetch countries on component mount
+  useEffect(() => {
+    const fetchCountries = async () => {
+      try {
+        const response = await locationAPI.getCountries();
+        setCountries(response.data.countries);
+      } catch (error) {
+        console.error("Failed to fetch countries:", error);
+      } finally {
+        setLoadingCountries(false);
+      }
+    };
+    fetchCountries();
+  }, []);
+
+  // Fetch cities when country is selected
+  const handleCountrySelect = async (country) => {
     setSelectedCountry(country);
-    setSelectedCity(""); // city list changes with country — reset until user picks one
+    setSelectedCity(""); // reset city when country changes
+    setCitySearchQuery("");
+    setCountrySearchQuery("");
+    setIsCountryDropdownOpen(false);
+    setAllCities([]);
+    setAvailableCities([]);
+    
+    if (country) {
+      setLoadingCities(true);
+      try {
+        const response = await locationAPI.getCitiesByCountry(country);
+        setAllCities(response.data.cities);
+        setAvailableCities(response.data.cities);
+      } catch (error) {
+        console.error("Failed to fetch cities:", error);
+      } finally {
+        setLoadingCities(false);
+      }
+    }
   };
+
+  // Update available cities when search query changes
+  useEffect(() => {
+    setAvailableCities(filteredCities);
+  }, [citySearchQuery, allCities]);
+
+  // Close dropdowns when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (cityDropdownRef.current && !cityDropdownRef.current.contains(event.target)) {
+        setIsCityDropdownOpen(false);
+      }
+      if (countryDropdownRef.current && !countryDropdownRef.current.contains(event.target)) {
+        setIsCountryDropdownOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, []);
+  
   const [isScraping, setIsScraping] = useState(false);
   // const [isSendingToN8n, setIsSendingToN8n] = useState(false); // n8n - commented out
   const [allResults, setAllResults] = useState([]);
@@ -104,7 +179,6 @@ export default function ScraperView() {
   const clearTable = () => {
     setAllResults([]);
     setFilteredResults([]);
-    setAddedLeadIds(new Set());
     sessionStorage.removeItem('current_scrape_session');
   };
 
@@ -121,8 +195,23 @@ export default function ScraperView() {
         setFilteredResults(session.leads || []);
         setDataSource(session.source || '');
         setSearchQuery(session.query || '');
-        setSelectedCountry(session.country || '');
-        setSelectedCity(session.city || '');
+        if (session.country) {
+          const fetchSavedCities = async () => {
+            try {
+              const response = await locationAPI.getCitiesByCountry(session.country);
+              setAllCities(response.data.cities);
+              setAvailableCities(response.data.cities);
+              setSelectedCountry(session.country);
+              setSelectedCity(session.city || '');
+            } catch (error) {
+              console.error("Failed to fetch cities for saved session:", error);
+            }
+          };
+          fetchSavedCities();
+        } else {
+          setSelectedCountry('');
+          setSelectedCity('');
+        }
       } catch (err) {
         console.error('❌ Error loading session:', err);
       }
@@ -318,33 +407,138 @@ export default function ScraperView() {
                 className="bg-transparent w-full text-foreground text-sm outline-none" />
             </div>
           </div>
-          <div className="md:col-span-1">
+          <div className="md:col-span-1" ref={countryDropdownRef}>
             <label className="text-xs text-muted-foreground mb-2 block">Country</label>
-            <div className="flex items-center gap-2 bg-input-background border border-border rounded-xl px-4 py-3 focus-within:border-primary/50">
-              <Globe className="w-4 h-4 text-muted-foreground shrink-0" />
-              <select value={selectedCountry} onChange={(e) => handleCountryChange(e.target.value)}
-                className="bg-transparent w-full text-foreground text-sm outline-none">
-                <option value="" className="bg-background">Select country</option>
-                {COUNTRY_LIST.map(c => (
-                  <option key={c} value={c} className="bg-background">{c}</option>
-                ))}
-              </select>
+            <div className="relative">
+              <div 
+                className="flex items-center gap-2 bg-input-background border border-border rounded-xl px-4 py-3 cursor-pointer hover:border-primary/50 transition-colors"
+                onClick={() => !loadingCountries && setIsCountryDropdownOpen(!isCountryDropdownOpen)}
+              >
+                <Globe className="w-4 h-4 text-muted-foreground shrink-0" />
+                <span className={`text-sm flex-1 ${selectedCountry ? 'text-foreground' : 'text-muted-foreground'}`}>
+                  {loadingCountries ? 'Loading countries...' : (selectedCountry || 'Select country')}
+                </span>
+                {!loadingCountries && (
+                  isCountryDropdownOpen ? 
+                  <ChevronUp className="w-4 h-4 text-muted-foreground" /> : 
+                  <ChevronDown className="w-4 h-4 text-muted-foreground" />
+                )}
+              </div>
+              <AnimatePresence>
+                {isCountryDropdownOpen && !loadingCountries && (
+                  <motion.div 
+                    initial={{ opacity: 0, y: -10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -10 }}
+                    className="absolute z-50 w-full mt-2 bg-background border border-border rounded-xl shadow-xl overflow-hidden"
+                  >
+                    <div className="p-2 border-b border-border">
+                      <div className="flex items-center gap-2 bg-input-background rounded-lg px-3 py-2">
+                        <Search className="w-4 h-4 text-muted-foreground" />
+                        <input 
+                          type="text" 
+                          placeholder="Search country..."
+                          value={countrySearchQuery}
+                          onChange={(e) => setCountrySearchQuery(e.target.value)}
+                          className="bg-transparent w-full text-sm text-foreground outline-none"
+                          autoFocus
+                        />
+                        {countrySearchQuery && (
+                          <button onClick={() => setCountrySearchQuery("")} className="text-muted-foreground hover:text-foreground">
+                            <X className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <div className="max-h-60 overflow-y-auto">
+                      {filteredCountries.length > 0 ? (
+                        filteredCountries.map(country => (
+                          <div 
+                            key={country}
+                            className={`px-4 py-2 text-sm cursor-pointer hover:bg-primary/10 transition-colors ${selectedCountry === country ? 'bg-primary/10 text-primary' : 'text-foreground'}`}
+                            onClick={() => handleCountrySelect(country)}
+                          >
+                            {country}
+                          </div>
+                        ))
+                      ) : (
+                        <div className="px-4 py-3 text-sm text-muted-foreground text-center">
+                          {countrySearchQuery ? 'No countries found' : 'No countries available'}
+                        </div>
+                      )}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
           </div>
-          <div className="md:col-span-1">
+          <div className="md:col-span-1" ref={cityDropdownRef}>
             <label className="text-xs text-muted-foreground mb-2 block">City</label>
-            <div className="flex items-center gap-2 bg-input-background border border-border rounded-xl px-4 py-3 focus-within:border-primary/50">
-              <MapPin className="w-4 h-4 text-muted-foreground shrink-0" />
-              <select value={selectedCity} onChange={(e) => setSelectedCity(e.target.value)}
-                disabled={!selectedCountry}
-                className="bg-transparent w-full text-foreground text-sm outline-none disabled:opacity-50">
-                <option value="" className="bg-background">
-                  {selectedCountry ? 'Select city' : 'Pick a country first'}
-                </option>
-                {availableCities.map(city => (
-                  <option key={city} value={city} className="bg-background">{city}</option>
-                ))}
-              </select>
+            <div className="relative">
+              <div 
+                className="flex items-center gap-2 bg-input-background border border-border rounded-xl px-4 py-3 cursor-pointer hover:border-primary/50 transition-colors"
+                onClick={() => selectedCountry && !loadingCities && setIsCityDropdownOpen(!isCityDropdownOpen)}
+              >
+                <MapPin className="w-4 h-4 text-muted-foreground shrink-0" />
+                <span className={`text-sm flex-1 ${selectedCity ? 'text-foreground' : 'text-muted-foreground'}`}>
+                  {loadingCities ? 'Loading cities...' : (selectedCity || (selectedCountry ? 'Select city' : 'Pick a country first'))}
+                </span>
+                {selectedCountry && !loadingCities && (
+                  isCityDropdownOpen ? 
+                  <ChevronUp className="w-4 h-4 text-muted-foreground" /> : 
+                  <ChevronDown className="w-4 h-4 text-muted-foreground" />
+                )}
+              </div>
+              <AnimatePresence>
+                {isCityDropdownOpen && selectedCountry && !loadingCities && (
+                  <motion.div 
+                    initial={{ opacity: 0, y: -10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -10 }}
+                    className="absolute z-50 w-full mt-2 bg-background border border-border rounded-xl shadow-xl overflow-hidden"
+                  >
+                    <div className="p-2 border-b border-border">
+                      <div className="flex items-center gap-2 bg-input-background rounded-lg px-3 py-2">
+                        <Search className="w-4 h-4 text-muted-foreground" />
+                        <input 
+                          type="text" 
+                          placeholder="Search city..."
+                          value={citySearchQuery}
+                          onChange={(e) => setCitySearchQuery(e.target.value)}
+                          className="bg-transparent w-full text-sm text-foreground outline-none"
+                          autoFocus
+                        />
+                        {citySearchQuery && (
+                          <button onClick={() => setCitySearchQuery("")} className="text-muted-foreground hover:text-foreground">
+                            <X className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <div className="max-h-60 overflow-y-auto">
+                      {availableCities.length > 0 ? (
+                        availableCities.map(city => (
+                          <div 
+                            key={city}
+                            className={`px-4 py-2 text-sm cursor-pointer hover:bg-primary/10 transition-colors ${selectedCity === city ? 'bg-primary/10 text-primary' : 'text-foreground'}`}
+                            onClick={() => {
+                              setSelectedCity(city);
+                              setIsCityDropdownOpen(false);
+                              setCitySearchQuery("");
+                            }}
+                          >
+                            {city}
+                          </div>
+                        ))
+                      ) : (
+                        <div className="px-4 py-3 text-sm text-muted-foreground text-center">
+                          {citySearchQuery ? 'No cities found' : 'No cities available'}
+                        </div>
+                      )}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
           </div>
           <div className="flex items-end">

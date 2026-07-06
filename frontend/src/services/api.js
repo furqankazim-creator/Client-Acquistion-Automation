@@ -152,4 +152,25 @@ export const aiAPI = {
   }),
 };
 
+// Location API
+export const locationAPI = {
+  getCountries: () => apiRequest('/locations/countries'),
+  getCitiesByCountry: (country) => apiRequest(`/locations/cities/${encodeURIComponent(country)}`),
+};
+
+// Email API
+export const emailAPI = {
+  getEmails: () => apiRequest('/emails'),
+  getEmailsForLead: (leadId) => apiRequest(`/emails/lead/${leadId}`),
+  saveSentEmail: (leadId, subject, body, to) => apiRequest('/emails', {
+    method: 'POST',
+    body: JSON.stringify({ leadId, subject, body, to })
+  }),
+  saveReceivedEmail: (data) => apiRequest('/emails/received', {
+    method: 'POST',
+    body: JSON.stringify(data)
+  }),
+  deleteEmail: (id) => apiRequest(`/emails/${id}`, { method: 'DELETE' })
+};
+
 export default apiRequest;

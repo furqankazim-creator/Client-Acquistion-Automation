@@ -1,15 +1,13 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { motion } from 'motion/react';
 import {
   Folder, FolderOpen, ArrowLeft, Globe, MapPin, Phone, Mail,
   Building2, Users, Star, CheckCircle, Loader2,
   RefreshCw, TrendingUp, AlertTriangle, Lightbulb, ExternalLink,
-  Building,
+  Building, Search, X, Clock
 } from 'lucide-react';
-import { GlassCard, GlowButton, cn } from '../../utils/helpers';
+import { GlassCard, GlowButton } from '../../utils/helpers';
 import { crmAPI } from '../../services/api';
-
-// No demo data — CRM shows only real scraped & audited clients
 
 // ── Score badge ──────────────────────────────────────────────────────────────
 function ScoreBar({ label, value, color }) {
@@ -39,17 +37,35 @@ function StatusBadge({ status, score }) {
   );
 }
 
+// Helper to check if a session is new (within last 24 hours)
+function isNewSession(scrapeDate, scrapeTime) {
+  if (!scrapeDate) return false;
+  const now = new Date();
+  const [year, month, day] = scrapeDate.split('-').map(Number);
+  const sessionDate = new Date(year, month - 1, day);
+  
+  // If it's today, it's new
+  const isToday = now.getFullYear() === year && 
+                  now.getMonth() === month - 1 && 
+                  now.getDate() === day;
+  
+  if (isToday) return true;
+  
+  // Or within last 24 hours
+  const diffMs = now - sessionDate;
+  const diffHours = diffMs / (1000 * 60 * 60);
+  return diffHours < 24;
+}
+
 // ── Main component ───────────────────────────────────────────────────────────
 export default function CRMView() {
-  const [grouped, setGrouped] = useState({});
+  const [dateGrouped, setDateGrouped] = useState({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [searchQuery, setSearchQuery] = useState("");
 
   // Navigation state
-  const [selectedCountry, setSelectedCountry] = useState(null);
-  const [selectedCity, setSelectedCity] = useState(null);
-  const [selectedCategory, setSelectedCategory] = useState(null);
-  const [selectedBatch, setSelectedBatch] = useState(null);
+  const [selectedSession, setSelectedSession] = useState(null); // { date, sessionIndex }
   const [selectedClient, setSelectedClient] = useState(null);
 
   const fetchData = async () => {
@@ -57,12 +73,11 @@ export default function CRMView() {
       setLoading(true);
       setError(null);
       const res = await crmAPI.getClients();
-      const realGrouped = res.data.grouped || {};
-      setGrouped(realGrouped);
+      setDateGrouped(res.data.dateGrouped || {});
     } catch (err) {
       console.error('CRM fetch error:', err);
-      setError(err.response?.data?.message || err.message || 'Failed to load CRM data');
-      setGrouped({});
+      setError(err.message || 'Failed to load CRM data');
+      setDateGrouped({});
     } finally {
       setLoading(false);
     }
@@ -70,41 +85,42 @@ export default function CRMView() {
 
   useEffect(() => { fetchData(); }, []);
 
-  // Helper to get country stats (sums across every city → category → batch)
-  const getCountryStats = (countryKey) => {
-    const countryData = grouped[countryKey] || {};
-    let totalClients = 0;
-    let totalAudited = 0;
+  // Filter sessions based on search query
+  const filteredDateGrouped = useMemo(() => {
+    if (!searchQuery.trim()) return dateGrouped;
 
-    Object.values(countryData).forEach(cityData => {
-      Object.values(cityData).forEach(categoryData => {
-        Object.values(categoryData).forEach(batchData => {
-          const clients = batchData.clients || [];
-          totalClients += clients.length;
-          totalAudited += clients.filter(c => c.hasAudit).length;
-        });
+    const query = searchQuery.toLowerCase();
+    const filtered = {};
+
+    Object.entries(dateGrouped).forEach(([date, sessions]) => {
+      const matchingSessions = sessions.filter(session => {
+        return (
+          session.country.toLowerCase().includes(query) ||
+          session.city.toLowerCase().includes(query) ||
+          session.category.toLowerCase().includes(query) ||
+          (session.scrapeDate || '').includes(query) ||
+          (session.scrapeTime || '').includes(query) ||
+          session.clients.some(client => 
+            (client.name || '').toLowerCase().includes(query) ||
+            (client.email || '').toLowerCase().includes(query) ||
+            (client.phone || '').toLowerCase().includes(query)
+          )
+        );
       });
+
+      if (matchingSessions.length > 0) {
+        filtered[date] = matchingSessions;
+      }
     });
 
-    return { totalClients, totalAudited };
-  };
+    return filtered;
+  }, [dateGrouped, searchQuery]);
 
-  // Helper to get stats for one city within a country
-  const getCityStats = (countryKey, cityKey) => {
-    const cityData = (grouped[countryKey] || {})[cityKey] || {};
-    let totalClients = 0;
-    let totalAudited = 0;
-
-    Object.values(cityData).forEach(categoryData => {
-      Object.values(categoryData).forEach(batchData => {
-        const clients = batchData.clients || [];
-        totalClients += clients.length;
-        totalAudited += clients.filter(c => c.hasAudit).length;
-      });
-    });
-
-    return { totalClients, totalAudited };
-  };
+  const dateKeys = Object.keys(filteredDateGrouped);
+  const totalSessions = dateKeys.reduce((sum, date) => sum + filteredDateGrouped[date].length, 0);
+  const totalClients = dateKeys.reduce((sum, date) => 
+    sum + filteredDateGrouped[date].reduce((s, session) => s + (session.clients?.length || 0), 0), 0
+  );
 
   // ── Loading ────────────────────────────────────────────────────────────────
   if (loading) {
@@ -131,7 +147,7 @@ export default function CRMView() {
         {/* Breadcrumb */}
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
           <button onClick={() => { setSelectedClient(null); }} className="hover:text-foreground transition-colors flex items-center gap-1">
-            <ArrowLeft className="w-4 h-4" /> {selectedCity} · {selectedCategory} - Folder {selectedBatch}
+            <ArrowLeft className="w-4 h-4" /> Back
           </button>
           <span>/</span>
           <span className="text-foreground/85">{c.name}</span>
@@ -175,7 +191,8 @@ export default function CRMView() {
             {c.site && c.site !== "N/A" && (
               <a href={c.site.startsWith("http") ? c.site : `https://${c.site}`}
                 target="_blank" rel="noopener noreferrer"
-                className="flex items-center gap-1.5 text-xs text-primary hover:text-purple-300 transition-colors border border-purple-500/30 rounded-lg px-3 py-2">
+                className="flex items-center gap-1.5 text-xs text-primary hover:text-purple-300 transition-colors border border-purple-500/30 rounded-xl px-3 py-2"
+              >
                 <ExternalLink className="w-3.5 h-3.5" /> Visit Site
               </a>
             )}
@@ -268,7 +285,7 @@ export default function CRMView() {
               ) : (
                 <div className="space-y-2">
                   {audit.issues.map((issue, i) => (
-                    <div key={i} className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-800 dark:text-amber-200 text-sm">
+                    <div key={i} className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-800 dark:text-amber-200 text-sm">
                       {issue}
                     </div>
                   ))}
@@ -285,7 +302,7 @@ export default function CRMView() {
               ) : (
                 <div className="space-y-2">
                   {audit.recommendations.map((rec, i) => (
-                    <div key={i} className="p-3 rounded-lg bg-cyan-500/10 border border-cyan-500/20 text-cyan-800 dark:text-cyan-200 text-sm">
+                    <div key={i} className="p-3 rounded-xl bg-cyan-500/10 border border-cyan-500/20 text-cyan-800 dark:text-cyan-200 text-sm">
                       {rec}
                     </div>
                   ))}
@@ -298,31 +315,29 @@ export default function CRMView() {
     );
   }
 
-  // ── Batch → Client list ────────────────────────────────────────────────────
-  if (selectedBatch && selectedCategory && selectedCity && selectedCountry) {
-    const countryData = grouped[selectedCountry] || {};
-    const cityData = countryData[selectedCity] || {};
-    const categoryData = cityData[selectedCategory] || {};
-    const batchData = categoryData[selectedBatch] || {};
-    const clients = batchData.clients || [];
+  // ── Session → Client list ──────────────────────────────────────────────────
+  if (selectedSession) {
+    const session = filteredDateGrouped[selectedSession.date][selectedSession.sessionIndex];
+    const clients = session.clients || [];
 
     return (
       <div className="p-6 space-y-6">
         {/* Breadcrumb */}
         <div className="flex items-center gap-3">
-          <button onClick={() => setSelectedBatch(null)}
-            className="flex items-center gap-1.5 text-muted-foreground hover:text-foreground transition-colors text-sm">
+          <button onClick={() => setSelectedSession(null)}
+            className="flex items-center gap-1.5 text-muted-foreground hover:text-foreground transition-colors text-sm"
+          >
             <ArrowLeft className="w-4 h-4" /> Back
           </button>
           <h1 className="text-xl font-bold text-foreground" style={{ fontFamily: "Orbitron, sans-serif" }}>
-            {selectedCity} · {selectedCategory} - Folder {selectedBatch}
+            {session.category} - {session.city}, {session.country}
           </h1>
-          <span className="text-xs text-muted-foreground/70 bg-secondary px-2 py-0.5 rounded-full">{clients.length} clients</span>
-          {batchData.scrapeDate && (
-            <span className="text-xs text-gray-600/70 bg-gray-500/10 px-2 py-0.5 rounded-full">
-              {batchData.scrapeDate} {batchData.scrapeTime || ''}
-            </span>
-          )}
+          <span className="text-xs text-muted-foreground/70 bg-secondary px-2 py-0.5 rounded-full">
+            {clients.length} clients
+          </span>
+          <span className="text-xs text-gray-600/70 bg-gray-500/10 px-2 py-0.5 rounded-full">
+            {session.scrapeDate} {session.scrapeTime || ''}
+          </span>
         </div>
 
         {/* Table */}
@@ -404,247 +419,43 @@ export default function CRMView() {
     );
   }
 
-  // ── Country → City → Category → Batch grid ────────────────────────────────
-  if (selectedCategory && selectedCity && selectedCountry) {
-    const countryData = grouped[selectedCountry] || {};
-    const cityData = countryData[selectedCity] || {};
-    const categoryData = cityData[selectedCategory] || {};
-    const batchKeys = Object.keys(categoryData).sort((a, b) => parseInt(b) - parseInt(a));
-
-    return (
-      <div className="p-6 space-y-6">
-        {/* Breadcrumb */}
-        <div className="flex items-center gap-3">
-          <button onClick={() => setSelectedCategory(null)}
-            className="flex items-center gap-1.5 text-muted-foreground hover:text-foreground transition-colors text-sm">
-            <ArrowLeft className="w-4 h-4" /> Back
-          </button>
-          <h1 className="text-xl font-bold text-foreground" style={{ fontFamily: "Orbitron, sans-serif" }}>
-            <Folder className="w-5 h-5 inline mr-2" /> {selectedCity} · {selectedCategory}
-          </h1>
-        </div>
-
-        {batchKeys.length === 0 ? (
-          <GlassCard className="p-16 text-center">
-            <Folder className="w-16 h-16 text-purple-400/30 mx-auto mb-4" />
-            <p className="text-muted-foreground font-medium">No scrape batches yet</p>
-          </GlassCard>
-        ) : (
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-            {batchKeys.map((batchKey, i) => {
-              const batchData = categoryData[batchKey];
-              const clients = batchData.clients || [];
-              const audited = clients.filter(c => c.hasAudit).length;
-              const hotCount = clients.filter(c => (c.score || 0) >= 80).length;
-
-              return (
-                <motion.div
-                  key={batchKey}
-                  initial={{ opacity: 0, scale: 0.95 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  transition={{ delay: i * 0.06 }}
-                >
-                  <GlassCard
-                    className="p-6 cursor-pointer hover:bg-secondary/50 transition-all group"
-                    onClick={() => setSelectedBatch(batchKey)}
-                  >
-                    <div className="flex items-start justify-between">
-                      <Folder className="w-12 h-12 text-primary mb-3 transition-colors" />
-                      <span className="text-xs px-2 py-1 rounded-full bg-purple-500/20 text-purple-700 dark:text-purple-400 font-bold">
-                        {batchKey}
-                      </span>
-                    </div>
-                    <h3 className="text-base font-semibold text-foreground truncate">
-                      {selectedCategory} - Folder {batchKey}
-                    </h3>
-                    <p className="text-sm text-muted-foreground mt-1">
-                      {clients.length} client{clients.length !== 1 ? "s" : ""}
-                    </p>
-                    <div className="flex gap-2 mt-3 flex-wrap">
-                      {audited > 0 && (
-                        <span className="text-xs px-1.5 py-0.5 rounded bg-cyan-500/10 text-cyan-700 dark:text-cyan-400 border border-cyan-500/20">
-                          {audited} audited
-                        </span>
-                      )}
-                      {hotCount > 0 && (
-                        <span className="text-xs px-1.5 py-0.5 rounded bg-green-500/10 text-green-700 dark:text-green-400 border border-green-500/20">
-                          {hotCount} hot
-                        </span>
-                      )}
-                      {batchData.scrapeDate && (
-                        <span className="text-xs px-1.5 py-0.5 rounded bg-gray-500/10 text-gray-700 dark:text-gray-400 border border-gray-500/20">
-                          {batchData.scrapeDate}
-                        </span>
-                      )}
-                    </div>
-                  </GlassCard>
-                </motion.div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  // ── Country → City grid ──────────────────────────────────────────────────────
-  if (selectedCountry && !selectedCity) {
-    const countryData = grouped[selectedCountry] || {};
-    const cityKeys = Object.keys(countryData);
-    const { totalClients, totalAudited } = getCountryStats(selectedCountry);
-
-    return (
-      <div className="p-6 space-y-6">
-        {/* Breadcrumb */}
-        <div className="flex items-center gap-3">
-          <button onClick={() => setSelectedCountry(null)}
-            className="flex items-center gap-1.5 text-muted-foreground hover:text-foreground transition-colors text-sm">
-            <ArrowLeft className="w-4 h-4" /> Back
-          </button>
-          <h1 className="text-xl font-bold text-foreground" style={{ fontFamily: "Orbitron, sans-serif" }}>
-            <Globe className="w-5 h-5 inline mr-2" /> {selectedCountry}
-          </h1>
-          <span className="text-xs text-muted-foreground/70 bg-secondary px-2 py-0.5 rounded-full">{totalClients} clients</span>
-          <span className="text-xs text-cyan-600/70 bg-cyan-500/10 px-2 py-0.5 rounded-full">{totalAudited} audited</span>
-        </div>
-
-        {cityKeys.length === 0 ? (
-          <GlassCard className="p-16 text-center">
-            <Building className="w-16 h-16 text-purple-400/30 mx-auto mb-4" />
-            <p className="text-muted-foreground font-medium">No cities for this country yet</p>
-          </GlassCard>
-        ) : (
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-            {cityKeys.map((key, i) => {
-              const { totalClients: cityTotalClients, totalAudited: cityTotalAudited } = getCityStats(selectedCountry, key);
-              const categoryCount = Object.keys(countryData[key] || {}).length;
-
-              return (
-                <motion.div
-                  key={key}
-                  initial={{ opacity: 0, scale: 0.95 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  transition={{ delay: i * 0.06 }}
-                >
-                  <GlassCard
-                    className="p-6 cursor-pointer hover:bg-secondary/50 transition-all group"
-                    onClick={() => setSelectedCity(key)}
-                  >
-                    <Building className="w-12 h-12 text-primary mb-3 transition-colors" />
-                    <h3 className="text-base font-semibold text-foreground truncate">{key}</h3>
-                    <p className="text-sm text-muted-foreground mt-1">
-                      {cityTotalClients} client{cityTotalClients !== 1 ? "s" : ""}
-                    </p>
-                    <div className="flex gap-2 mt-3 flex-wrap">
-                      <span className="text-xs px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-700 dark:text-blue-400 border border-blue-500/20">
-                        {categoryCount} categor{categoryCount !== 1 ? "ies" : "y"}
-                      </span>
-                      {cityTotalAudited > 0 && (
-                        <span className="text-xs px-1.5 py-0.5 rounded bg-cyan-500/10 text-cyan-700 dark:text-cyan-400 border border-cyan-500/20">
-                          {cityTotalAudited} audited
-                        </span>
-                      )}
-                    </div>
-                  </GlassCard>
-                </motion.div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  // ── Country → City → Category grid ────────────────────────────────────────
-  if (selectedCity && selectedCountry) {
-    const countryData = grouped[selectedCountry] || {};
-    const cityData = countryData[selectedCity] || {};
-    const categoryKeys = Object.keys(cityData);
-    const { totalClients, totalAudited } = getCityStats(selectedCountry, selectedCity);
-
-    return (
-      <div className="p-6 space-y-6">
-        {/* Breadcrumb */}
-        <div className="flex items-center gap-3">
-          <button onClick={() => setSelectedCity(null)}
-            className="flex items-center gap-1.5 text-muted-foreground hover:text-foreground transition-colors text-sm">
-            <ArrowLeft className="w-4 h-4" /> Back
-          </button>
-          <h1 className="text-xl font-bold text-foreground" style={{ fontFamily: "Orbitron, sans-serif" }}>
-            <Building className="w-5 h-5 inline mr-2" /> {selectedCity}, {selectedCountry}
-          </h1>
-          <span className="text-xs text-muted-foreground/70 bg-secondary px-2 py-0.5 rounded-full">{totalClients} clients</span>
-          <span className="text-xs text-cyan-600/70 bg-cyan-500/10 px-2 py-0.5 rounded-full">{totalAudited} audited</span>
-        </div>
-
-        {categoryKeys.length === 0 ? (
-          <GlassCard className="p-16 text-center">
-            <Folder className="w-16 h-16 text-purple-400/30 mx-auto mb-4" />
-            <p className="text-muted-foreground font-medium">No categories for this city yet</p>
-          </GlassCard>
-        ) : (
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-            {categoryKeys.map((key, i) => {
-              const categoryData = cityData[key];
-              // Calculate total clients for this category
-              let categoryTotalClients = 0;
-              Object.values(categoryData).forEach(batchData => {
-                categoryTotalClients += (batchData.clients || []).length;
-              });
-
-              return (
-                <motion.div
-                  key={key}
-                  initial={{ opacity: 0, scale: 0.95 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  transition={{ delay: i * 0.06 }}
-                >
-                  <GlassCard
-                    className="p-6 cursor-pointer hover:bg-secondary/50 transition-all group"
-                    onClick={() => setSelectedCategory(key)}
-                  >
-                    <Folder className="w-12 h-12 text-primary mb-3 transition-colors" />
-                    <h3 className="text-base font-semibold text-foreground truncate">{key}</h3>
-                    <p className="text-sm text-muted-foreground mt-1">
-                      {categoryTotalClients} client{categoryTotalClients !== 1 ? "s" : ""}
-                    </p>
-                    <div className="flex gap-2 mt-3 flex-wrap">
-                      <span className="text-xs px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-700 dark:text-blue-400 border border-blue-500/20">
-                        {Object.keys(categoryData).length} batches
-                      </span>
-                    </div>
-                  </GlassCard>
-                </motion.div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  // ── Country grid (default view) ─────────────────────────────────────────────
-  const countryKeys = Object.keys(grouped);
-  const total = countryKeys.reduce((sum, countryKey) => {
-    const { totalClients } = getCountryStats(countryKey);
-    return sum + totalClients;
-  }, 0);
-
+  // ── Date-wise session grid (default view) ─────────────────────────────────
   return (
     <div className="p-6 space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-xl font-bold text-foreground" style={{ fontFamily: "Orbitron, sans-serif" }}>
             CRM
           </h1>
           <p className="text-sm text-muted-foreground mt-0.5">
-            {total} clients across {countryKeys.length} countr{countryKeys.length !== 1 ? "ies" : "y"}
+            {totalClients} clients across {totalSessions} sessions
           </p>
         </div>
-        <GlowButton variant="secondary" onClick={fetchData}>
-          <RefreshCw className="w-4 h-4" /> Refresh
-        </GlowButton>
+        <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
+          {/* Search Bar */}
+          <div className="relative flex-1 sm:w-72">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+            <input
+              type="text"
+              placeholder="Search clients, country, city…"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full bg-input-background border border-border rounded-xl pl-10 pr-4 py-2 text-sm text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary/50 transition-colors"
+            />
+            {searchQuery && (
+              <button 
+                onClick={() => setSearchQuery("")}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+          <GlowButton variant="secondary" onClick={fetchData}>
+            <RefreshCw className="w-4 h-4" /> Refresh
+          </GlowButton>
+        </div>
       </div>
 
       {error && (
@@ -653,7 +464,7 @@ export default function CRMView() {
         </div>
       )}
 
-      {countryKeys.length === 0 ? (
+      {dateKeys.length === 0 ? (
         <GlassCard className="p-16 text-center">
           <Globe className="w-16 h-16 text-purple-400/30 mx-auto mb-4" />
           <p className="text-muted-foreground font-medium">No CRM clients yet</p>
@@ -662,34 +473,83 @@ export default function CRMView() {
           </p>
         </GlassCard>
       ) : (
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-          {countryKeys.map((key, i) => {
-            const { totalClients, totalAudited } = getCountryStats(key);
+        <div className="space-y-8">
+          {/* Date-wise groups */}
+          {dateKeys.map((dateKey, dateIndex) => {
+            const sessions = filteredDateGrouped[dateKey];
             return (
-              <motion.div
-                key={key}
-                initial={{ opacity: 0, scale: 0.95 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={{ delay: i * 0.06 }}
-              >
-                <GlassCard
-                  className="p-6 cursor-pointer hover:bg-secondary/50 transition-all group"
-                  onClick={() => setSelectedCountry(key)}
-                >
-                  <Globe className="w-12 h-12 text-primary mb-3 transition-colors" />
-                  <h3 className="text-base font-semibold text-foreground truncate">{key}</h3>
-                  <p className="text-sm text-muted-foreground mt-1">
-                    {totalClients} client{totalClients !== 1 ? "s" : ""}
-                  </p>
-                  <div className="flex gap-2 mt-3 flex-wrap">
-                    {totalAudited > 0 && (
-                      <span className="text-xs px-1.5 py-0.5 rounded bg-cyan-500/10 text-cyan-700 dark:text-cyan-400 border border-cyan-500/20">
-                        {totalAudited} audited
-                      </span>
-                    )}
-                  </div>
-                </GlassCard>
-              </motion.div>
+              <div key={dateKey} className="space-y-4">
+                {/* Date header */}
+                <div className="flex items-center gap-3">
+                  <h2 className="text-lg font-semibold text-foreground">{dateKey}</h2>
+                  <div className="h-px bg-border flex-1" />
+                  <span className="text-xs text-muted-foreground">{sessions.length} sessions</span>
+                </div>
+
+                {/* Sessions grid */}
+                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+                  {sessions.map((session, sessionIndex) => {
+                    const clients = session.clients || [];
+                    const audited = clients.filter(c => c.hasAudit).length;
+                    const hotCount = clients.filter(c => (c.score || 0) >= 80).length;
+                    const isNew = isNewSession(session.scrapeDate, session.scrapeTime);
+
+                    return (
+                      <motion.div
+                        key={`${dateKey}-${sessionIndex}`}
+                        initial={{ opacity: 0, scale: 0.95 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        transition={{ delay: (dateIndex * 0.05) + (sessionIndex * 0.03) }}
+                      >
+                        <GlassCard
+                          className="p-6 cursor-pointer hover:bg-secondary/50 transition-all group relative"
+                          onClick={() => setSelectedSession({ date: dateKey, sessionIndex })}
+                        >
+                          {isNew && (
+                            <span className="absolute top-3 right-3 text-xs px-2 py-0.5 rounded-full bg-green-500/20 text-green-700 dark:text-green-400 border border-green-500/30">
+                              NEW
+                            </span>
+                          )}
+                          
+                          <div className="flex items-start justify-between">
+                            <Folder className="w-12 h-12 text-primary mb-3 transition-colors" />
+                            <span className="text-xs px-2 py-1 rounded-full bg-purple-500/20 text-purple-700 dark:text-purple-400 font-bold">
+                              #{session.batchNumber}
+                            </span>
+                          </div>
+                          
+                          <h3 className="text-base font-semibold text-foreground truncate">
+                            {session.category}
+                          </h3>
+                          <p className="text-sm text-muted-foreground mt-1 truncate">
+                            {session.city}, {session.country}
+                          </p>
+                          
+                          <div className="flex gap-2 mt-3 flex-wrap items-center">
+                            <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                              <Clock className="w-3.5 h-3.5" />
+                              {session.scrapeTime || 'N/A'}
+                            </div>
+                            {audited > 0 && (
+                              <span className="text-xs px-1.5 py-0.5 rounded bg-cyan-500/10 text-cyan-700 dark:text-cyan-400 border border-cyan-500/20">
+                                {audited} audited
+                              </span>
+                            )}
+                            {hotCount > 0 && (
+                              <span className="text-xs px-1.5 py-0.5 rounded bg-green-500/10 text-green-700 dark:text-green-400 border border-green-500/20">
+                                {hotCount} hot
+                              </span>
+                            )}
+                            <span className="text-xs px-1.5 py-0.5 rounded bg-gray-500/10 text-gray-700 dark:text-gray-400 border border-gray-500/20">
+                              {clients.length} {clients.length === 1 ? 'client' : 'clients'}
+                            </span>
+                          </div>
+                        </GlassCard>
+                      </motion.div>
+                    );
+                  })}
+                </div>
+              </div>
             );
           })}
         </div>
