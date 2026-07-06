@@ -3,6 +3,7 @@ const Lead = require('../models/Lead');
 const Audit = require('../models/Audit');
 const Email = require('../models/Email');
 const emailService = require('../utils/emailService');
+const notificationService = require('../utils/notificationService');
 
 // @desc    Get all active leads (isInLeads: true)
 // @route   GET /api/leads
@@ -111,6 +112,14 @@ exports.moveToLeads = async (req, res) => {
       { isInLeads: true },
       { new: true }
     );
+
+    if (updatedLeads.modifiedCount > 0) {
+      const movedLeads = await Lead.find({ _id: { $in: leadIds }, user: req.user._id }).select('name');
+      const message = movedLeads.length === 1
+        ? `New lead added: ${movedLeads[0].name}`
+        : `${updatedLeads.modifiedCount} new leads added to your pipeline`;
+      await notificationService.notify(req.user._id, 'new_lead', message, { leadIds });
+    }
 
     res.status(200).json({
       status: 'success',
@@ -241,18 +250,19 @@ exports.sendEmail = async (req, res) => {
     const extraHtml = outreachComposer.buildAuditReportHtml(audit);
 
     // Send it
-    await emailService.sendEmail({ to: recipient, subject, body, extraHtml });
+    const info = await emailService.sendEmail({ to: recipient, subject, body, extraHtml, userId: req.user._id });
 
-    // Save email to our database
+    // Save email to our database (gmailMessageId lets IMAP match the client's reply back to this thread)
     await Email.create({
       user: req.user._id,
       lead: lead._id,
       type: 'sent',
       subject,
       body,
-      from: req.user.email || 'you@example.com',
+      from: process.env.EMAIL_USER || req.user.email || 'you@example.com',
       to: recipient,
-      timestamp: new Date()
+      timestamp: new Date(),
+      gmailMessageId: info.messageId
     });
 
     // Update lead tracking

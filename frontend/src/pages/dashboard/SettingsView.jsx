@@ -1,8 +1,8 @@
-import { useState } from "react";
-import { User, Shield, CheckCircle, AlertCircle } from "lucide-react";
+import { useState, useEffect } from "react";
+import { User, Shield, CheckCircle, AlertCircle, Mail } from "lucide-react";
 import { GlassCard, GlowButton } from "../../utils/helpers";
 import { useAuth } from "../../contexts/AuthContext";
-import { authAPI } from "../../services/api";
+import { authAPI, settingsAPI } from "../../services/api";
 
 export default function SettingsView() {
   const { user, updateUser } = useAuth();
@@ -63,6 +63,43 @@ export default function SettingsView() {
       setPassMsg({ type: "error", text: err.message || "Failed to update password." });
     } finally {
       setPassLoading(false);
+    }
+  };
+
+  // ── Email template / signature structure ───────────────────────────
+  const [template, setTemplate] = useState({
+    companyName: "", senderName: "", senderTitle: "", phone: "", website: "", signOff: "Best regards", footerNote: "",
+  });
+  const [templateLoading, setTemplateLoading] = useState(true);
+  const [templateSaving, setTemplateSaving] = useState(false);
+  const [templateMsg, setTemplateMsg] = useState(null);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const res = await settingsAPI.getEmailTemplate();
+        setTemplate((prev) => ({ ...prev, ...res.data.template }));
+      } catch (err) {
+        console.error("Failed to load email template:", err);
+      } finally {
+        setTemplateLoading(false);
+      }
+    })();
+  }, []);
+
+  const setField = (key) => (e) => setTemplate((prev) => ({ ...prev, [key]: e.target.value }));
+
+  const handleSaveTemplate = async () => {
+    try {
+      setTemplateSaving(true);
+      setTemplateMsg(null);
+      const res = await settingsAPI.updateEmailTemplate(template);
+      setTemplate((prev) => ({ ...prev, ...res.data.template }));
+      setTemplateMsg({ type: "success", text: "Email structure saved — every email the app sends will use this from now on." });
+    } catch (err) {
+      setTemplateMsg({ type: "error", text: err.message || "Failed to save email structure." });
+    } finally {
+      setTemplateSaving(false);
     }
   };
 
@@ -175,6 +212,78 @@ export default function SettingsView() {
               {passLoading ? "Updating…" : "Update Password"}
             </GlowButton>
           </div>
+        </GlassCard>
+
+        {/* ── Email template / structure ──────────────────────────── */}
+        <GlassCard className="p-5 md:col-span-2">
+          <h3 className="font-semibold text-foreground mb-1 flex items-center gap-2">
+            <Mail className="w-4 h-4 text-purple-600 dark:text-purple-400" /> Email Template
+          </h3>
+          <p className="text-xs text-muted-foreground mb-4">
+            This professional structure is applied to every email the app sends — auto-send after scraping,
+            AI-generated outreach, and anything you type manually. Save once and it stays until you change it.
+          </p>
+          {templateLoading ? (
+            <div className="text-sm text-muted-foreground py-6 text-center">Loading…</div>
+          ) : (
+            <div className="grid sm:grid-cols-2 gap-4">
+              <div>
+                <label className="text-xs text-muted-foreground block mb-1">Your Name</label>
+                <input value={template.senderName} onChange={setField("senderName")} placeholder="Jane Doe" className={inputClass} />
+              </div>
+              <div>
+                <label className="text-xs text-muted-foreground block mb-1">Your Title</label>
+                <input value={template.senderTitle} onChange={setField("senderTitle")} placeholder="Founder" className={inputClass} />
+              </div>
+              <div>
+                <label className="text-xs text-muted-foreground block mb-1">Company Name</label>
+                <input value={template.companyName} onChange={setField("companyName")} placeholder="Acme Growth Agency" className={inputClass} />
+              </div>
+              <div>
+                <label className="text-xs text-muted-foreground block mb-1">Sign-off Phrase</label>
+                <input value={template.signOff} onChange={setField("signOff")} placeholder="Best regards" className={inputClass} />
+              </div>
+              <div>
+                <label className="text-xs text-muted-foreground block mb-1">Phone (optional)</label>
+                <input value={template.phone} onChange={setField("phone")} placeholder="+1 555 123 4567" className={inputClass} />
+              </div>
+              <div>
+                <label className="text-xs text-muted-foreground block mb-1">Website (optional)</label>
+                <input value={template.website} onChange={setField("website")} placeholder="acmeagency.com" className={inputClass} />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="text-xs text-muted-foreground block mb-1">Footer Note (optional)</label>
+                <input value={template.footerNote} onChange={setField("footerNote")} placeholder="e.g. You're receiving this because you're listed as a public business contact." className={inputClass} />
+              </div>
+
+              {/* Preview */}
+              <div className="sm:col-span-2 bg-input-background border border-border rounded-xl p-4">
+                <p className="text-[10px] uppercase tracking-wide text-muted-foreground mb-2">Signature preview</p>
+                <p className="text-sm text-foreground/70 italic">…email body goes here…</p>
+                <div className="mt-3 pt-3 border-t border-border">
+                  <p className="text-sm text-foreground">{template.signOff || "Best regards"},</p>
+                  {template.senderName && <p className="text-sm font-semibold text-foreground">{template.senderName}</p>}
+                  {(template.senderTitle || template.companyName) && (
+                    <p className="text-xs text-muted-foreground">{[template.senderTitle, template.companyName].filter(Boolean).join(" · ")}</p>
+                  )}
+                  {(template.phone || template.website) && (
+                    <p className="text-xs text-muted-foreground mt-0.5">{[template.phone, template.website].filter(Boolean).join("  |  ")}</p>
+                  )}
+                </div>
+                {template.footerNote && <p className="text-[11px] text-muted-foreground/70 mt-3">{template.footerNote}</p>}
+              </div>
+
+              <div className="sm:col-span-2"><Msg msg={templateMsg} /></div>
+              <GlowButton
+                variant="secondary"
+                className="w-full justify-center sm:col-span-2"
+                onClick={handleSaveTemplate}
+                disabled={templateSaving}
+              >
+                {templateSaving ? "Saving…" : "Save Email Structure"}
+              </GlowButton>
+            </div>
+          )}
         </GlassCard>
 
       </div>

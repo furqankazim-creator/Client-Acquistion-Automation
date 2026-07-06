@@ -66,6 +66,8 @@ const meetingRoutes   = require('./routes/meetingRoutes');
 const crmRoutes       = require('./routes/crmRoutes');
 const locationRoutes  = require('./routes/locationRoutes');
 const emailRoutes     = require('./routes/emailRoutes');
+const notificationRoutes = require('./routes/notificationRoutes');
+const settingsRoutes = require('./routes/settingsRoutes');
 console.log('Routes loaded, mounting...');
 app.use('/api/auth', authRoutes);
 app.use('/api/leads', leadsRoutes);
@@ -76,6 +78,8 @@ app.use('/api/meetings', meetingRoutes);
 app.use('/api/crm', crmRoutes);
 app.use('/api/locations', locationRoutes);
 app.use('/api/emails', emailRoutes);
+app.use('/api/notifications', notificationRoutes);
+app.use('/api/settings', settingsRoutes);
 console.log('Routes mounted successfully!');
 
 // Error handling middleware
@@ -86,6 +90,7 @@ app.use((err, req, res, next) => {
 
 const emailService = require('./utils/emailService');
 const followUpScheduler = require('./utils/followUpScheduler');
+const imapService = require('./utils/imapService');
 
 const PORT = process.env.PORT || 5000;
 const server = app.listen(PORT, async () => {
@@ -99,6 +104,7 @@ const server = app.listen(PORT, async () => {
     console.log('✉️  Email not configured — set EMAIL_USER/EMAIL_PASS in .env to enable outreach sending.');
   }
   followUpScheduler.start();
+  imapService.start();
 });
 
 // Keep server alive

@@ -38,10 +38,7 @@ ${scoreLine}
 
 I help businesses like yours turn their website into a steady source of new customers — usually with small, high-impact fixes rather than a full rebuild.
 
-Would you be open to a quick 15-minute call this week? I can walk you through exactly what I found, no obligation.
-
-Best regards,
-${process.env.EMAIL_FROM_NAME || 'The Team'}`;
+Would you be open to a quick 15-minute call this week? I can walk you through exactly what I found, no obligation.`;
 
   return { subject, body };
 }
@@ -67,6 +64,7 @@ Rules:
 - No generic filler — every sentence must earn its place
 - End with a soft CTA (15-min call or quick question)
 - Do NOT use subject line — body only
+- Do NOT add a sign-off, closing salutation, or signature (no "Best regards", no name) — that is added automatically by the app. End right after your last sentence.
 - Sound human, not like a robot
 
 Write only the email body:`;
@@ -98,10 +96,7 @@ Just floating my earlier note back to the top of your inbox — I know things ge
 
 I still think there are a couple of quick wins on ${lead.site} that could bring in more customers, and I'd be happy to share them.
 
-Worth a quick 15-minute chat this week?
-
-Best,
-${process.env.EMAIL_FROM_NAME || 'The Team'}`;
+Worth a quick 15-minute chat this week?`;
   return { subject: `Following up — ${lead.name}`, body };
 }
 
@@ -127,6 +122,7 @@ Rules:
 - Add one new small piece of value or curiosity
 - End with a soft CTA (quick 15-min call)
 - Body only, no subject line, sound human
+- Do NOT add a sign-off, closing salutation, or signature (no "Best", no name) — that is added automatically by the app. End right after your last sentence.
 
 Write only the email body:`;
 
@@ -139,6 +135,51 @@ Write only the email body:`;
   } catch (err) {
     console.warn('⚠️  AI follow-up compose failed, using fallback template:', err.message);
     return buildFallbackFollowUp(lead);
+  }
+}
+
+// Deterministic reply fallback for when AI is unavailable.
+function buildFallbackReply(lead) {
+  return `Hi there,
+
+Thanks so much for getting back to me${lead?.name ? ` about ${lead.name}` : ''} — really appreciate you taking the time.
+
+Happy to answer any questions, or if it's easier, we could hop on a quick 15-minute call this week?`;
+}
+
+// Compose a REPLY to an email we received — analyzes what the sender wrote
+// and writes a contextual reply. Returns { body }.
+async function composeReply(lead, receivedEmail) {
+  try {
+    const prompt = `You are replying to an email you received from a prospect/client. Read what they wrote carefully and write a thoughtful, specific reply that directly addresses it.
+
+Business: ${lead?.name || 'the recipient'}
+Their email subject: ${receivedEmail.subject}
+Their email body:
+"""
+${receivedEmail.body}
+"""
+
+Rules:
+- Directly reference and respond to specifics from their email — no generic filler
+- Answer any question they asked; acknowledge any concern or objection they raised
+- Keep it under 120 words
+- Friendly, professional, human tone — not robotic
+- End with a clear next step (answer given, or propose a quick 15-min call)
+- Do NOT include a subject line — body only
+- Do NOT add a sign-off, closing salutation, or signature (no "Best regards", no name) — that is added automatically by the app. End right after your last sentence.
+
+Write only the reply email body:`;
+
+    const body = await aiProvider.chat({
+      systemPrompt: 'You are an expert at writing thoughtful, context-aware email replies to prospects and clients.',
+      messages: [{ role: 'user', text: prompt }],
+    });
+
+    return { body: body.trim() };
+  } catch (err) {
+    console.warn('⚠️  AI reply compose failed, using fallback template:', err.message);
+    return { body: buildFallbackReply(lead) };
   }
 }
 
@@ -190,4 +231,4 @@ function buildAuditReportHtml(audit) {
   </div>`;
 }
 
-module.exports = { composeInitial, composeFollowUp, getAuditInfo, buildAuditReportHtml };
+module.exports = { composeInitial, composeFollowUp, composeReply, getAuditInfo, buildAuditReportHtml };

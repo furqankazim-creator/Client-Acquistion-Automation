@@ -1,10 +1,61 @@
 
 import { useState, useEffect } from 'react';
-import { motion } from 'motion/react';
+import { motion, AnimatePresence } from 'motion/react';
 import { toast } from 'sonner';
-import { Sparkles, Send, RefreshCw, CheckCircle, Mail, Clock, Users, AlertTriangle, ArrowLeft, Inbox, Reply } from 'lucide-react';
+import { Sparkles, Send, RefreshCw, CheckCircle, Mail, Clock, Users, AlertTriangle, ArrowLeft, Inbox, Reply, X, Trash2, Search } from 'lucide-react';
 import { cn, GlowButton, GlassCard } from '../../utils/helpers';
 import { leadsAPI, emailAPI } from '../../services/api';
+
+// ── Gmail-style email detail modal ─────────────────────────────────────────
+function EmailDetailModal({ email, onClose, onReply, onDelete }) {
+  if (!email) return null;
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
+      <motion.div
+        initial={{ opacity: 0, scale: 0.96, y: 10 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.96, y: 10 }}
+        transition={{ type: 'spring', damping: 28, stiffness: 300 }}
+        className="relative w-full max-w-2xl bg-card border border-border rounded-2xl shadow-2xl max-h-[85vh] flex flex-col overflow-hidden"
+      >
+        <div className="p-5 border-b border-border flex items-start justify-between shrink-0">
+          <div className="min-w-0">
+            <h2 className="text-lg font-bold text-foreground truncate">{email.subject}</h2>
+            <div className="flex flex-col gap-0.5 mt-2 text-xs text-muted-foreground">
+              <span><span className="font-semibold text-foreground/80">From:</span> {email.from}</span>
+              <span><span className="font-semibold text-foreground/80">To:</span> {email.to}</span>
+              <span>{new Date(email.timestamp).toLocaleString()}</span>
+            </div>
+          </div>
+          <div className="flex items-center gap-3 shrink-0 ml-3">
+            <button
+              onClick={() => onDelete(email)}
+              title="Delete email"
+              className="text-muted-foreground hover:text-red-500 transition-colors"
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
+            <button onClick={onClose} className="text-muted-foreground hover:text-foreground transition-colors">
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+        <div className="flex-1 overflow-y-auto p-5">
+          <p className="text-sm text-foreground whitespace-pre-wrap leading-relaxed">{email.body}</p>
+        </div>
+        {email.type === 'received' && onReply && (
+          <div className="p-4 border-t border-border shrink-0">
+            <GlowButton onClick={() => onReply(email)} className="w-full justify-center">
+              <Reply className="w-4 h-4" />
+              Reply to this email
+            </GlowButton>
+          </div>
+        )}
+      </motion.div>
+    </div>
+  );
+}
 
 export default function OutreachView() {
   const [activeTab, setActiveTab] = useState('send');
@@ -25,6 +76,18 @@ export default function OutreachView() {
   const [selectedConversationLead, setSelectedConversationLead] = useState(null);
   const [conversation, setConversation] = useState([]);
   const [conversationLoading, setConversationLoading] = useState(false);
+
+  // Email detail modal + reply state
+  const [openEmail, setOpenEmail] = useState(null);
+  const [replyTarget, setReplyTarget] = useState(null);
+  const [replyBody, setReplyBody] = useState('');
+  const [replying, setReplying] = useState(false);
+  const [generatingReply, setGeneratingReply] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+
+  // Search
+  const [leadSearch, setLeadSearch] = useState('');
+  const [inboxSearch, setInboxSearch] = useState('');
 
   // Helper functions
   const loadLeads = async () => {
@@ -53,10 +116,71 @@ export default function OutreachView() {
       const res = await emailAPI.getEmailsForLead(lead._id);
       setConversation(res.data.emails || []);
       setSelectedConversationLead(lead);
+      setReplyTarget(null);
+      setReplyBody('');
     } catch (err) {
       toast.error('Failed to load conversation');
     } finally {
       setConversationLoading(false);
+    }
+  };
+
+  const handleReply = async () => {
+    const target = replyTarget || [...conversation].reverse().find((e) => e.type === 'received');
+    if (!target || !replyBody.trim()) return;
+    setReplying(true);
+    try {
+      await emailAPI.replyToEmail(target._id, replyBody);
+      toast.success('Reply sent');
+      setReplyBody('');
+      setReplyTarget(null);
+      await loadConversation(selectedConversationLead);
+      await loadAllEmails();
+    } catch (err) {
+      toast.error(err.message || 'Failed to send reply');
+    } finally {
+      setReplying(false);
+    }
+  };
+
+  const handleGenerateReply = async (targetOverride) => {
+    const target = targetOverride || replyTarget || [...conversation].reverse().find((e) => e.type === 'received');
+    if (!target) return;
+    setGeneratingReply(true);
+    try {
+      const res = await emailAPI.composeReply(target._id);
+      setReplyBody(res.data.body || '');
+    } catch (err) {
+      toast.error(err.message || 'Failed to generate reply');
+    } finally {
+      setGeneratingReply(false);
+    }
+  };
+
+  const handleDeleteEmail = async (email) => {
+    if (!window.confirm('Delete this email? This removes it permanently, including from the database.')) return;
+    try {
+      await emailAPI.deleteEmail(email._id);
+      toast.success('Email deleted');
+      setOpenEmail(null);
+      setConversation((prev) => prev.filter((e) => e._id !== email._id));
+      setEmails((prev) => prev.filter((e) => e._id !== email._id));
+    } catch (err) {
+      toast.error(err.message || 'Failed to delete email');
+    }
+  };
+
+  const handleSyncInbox = async () => {
+    setSyncing(true);
+    try {
+      const res = await emailAPI.syncInbox();
+      toast.success(res.message || 'Inbox synced');
+      await loadAllEmails();
+      if (selectedConversationLead) await loadConversation(selectedConversationLead);
+    } catch (err) {
+      toast.error(err.message || 'Failed to sync inbox');
+    } finally {
+      setSyncing(false);
     }
   };
 
@@ -142,11 +266,33 @@ export default function OutreachView() {
     };
   }).filter(c => c.emails.length > 0);
 
-  // Sort conversations by last email timestamp
+  // Sort conversations by last email timestamp (latest first)
   conversations.sort((a, b) => {
     const aTime = a.lastEmail ? new Date(a.lastEmail.timestamp) : 0;
     const bTime = b.lastEmail ? new Date(b.lastEmail.timestamp) : 0;
     return bTime - aTime;
+  });
+
+  // Search filters
+  // Leads that have replied move into Inbox & Conversations for ongoing
+  // back-and-forth — the Send Emails picker stays focused on outreach that
+  // hasn't gotten a reply yet.
+  const filteredLeads = leads.filter((lead) => {
+    if (lead.emailStatus === 'replied') return false;
+    const q = leadSearch.trim().toLowerCase();
+    if (!q) return true;
+    return (lead.name || '').toLowerCase().includes(q) || (lead.email || '').toLowerCase().includes(q);
+  });
+
+  const filteredConversations = conversations.filter((conv) => {
+    const q = inboxSearch.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      (conv.lead.name || '').toLowerCase().includes(q) ||
+      (conv.lead.email || '').toLowerCase().includes(q) ||
+      (conv.lastEmail?.subject || '').toLowerCase().includes(q) ||
+      (conv.lastEmail?.body || '').toLowerCase().includes(q)
+    );
   });
 
   if (loading) {
@@ -162,6 +308,8 @@ export default function OutreachView() {
 
   // Conversation detail view
   if (activeTab === 'receive' && selectedConversationLead) {
+    const lastReceivedEmail = [...conversation].reverse().find((e) => e.type === 'received');
+    const effectiveReplyTarget = replyTarget || lastReceivedEmail;
     return (
       <div className="p-6 space-y-6">
         <div className="flex items-center gap-3">
@@ -175,6 +323,10 @@ export default function OutreachView() {
           <h1 className="text-xl font-bold text-foreground" style={{ fontFamily: 'Orbitron, sans-serif' }}>
             Conversation with {selectedConversationLead.name}
           </h1>
+          <GlowButton variant="ghost" onClick={handleSyncInbox} disabled={syncing} className="flex items-center gap-2 ml-auto">
+            <RefreshCw className={cn("w-4 h-4", syncing && "animate-spin")} />
+            {syncing ? 'Syncing...' : 'Sync Inbox'}
+          </GlowButton>
         </div>
         <div className="flex gap-4">
           <div className="flex-1">
@@ -191,57 +343,111 @@ export default function OutreachView() {
                 </div>
               ) : (
                 <div className="space-y-4">
-                  {conversation.map((email) => (
-                    <motion.div
-                      key={email._id}
-                      initial={{ opacity: 0, y: 10 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      className={cn(
-                        "p-4 rounded-xl border max-w-[80%]",
-                        email.type === 'sent'
-                          ? "bg-primary/10 border-primary/20 ml-auto text-right"
-                          : "bg-secondary/50 border-secondary/50"
-                      )}
-                    >
-                      <div className="flex items-center justify-between gap-2 mb-2">
-                        <span className="text-sm font-semibold text-foreground">
-                          {email.type === 'sent' ? 'You' : email.lead?.name || email.from}
-                        </span>
-                        <span className="text-xs text-muted-foreground">
-                          {new Date(email.timestamp).toLocaleString()}
-                        </span>
-                      </div>
-                      <p className="text-lg font-medium mb-1">{email.subject}</p>
-                      <p className="text-sm text-muted-foreground whitespace-pre-wrap">
-                        {email.body}
-                      </p>
-                    </motion.div>
-                  ))}
+                  {conversation.map((email) => {
+                    const preview = email.body.length > 160 ? `${email.body.slice(0, 160)}…` : email.body;
+                    return (
+                      <motion.div
+                        key={email._id}
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        onClick={() => setOpenEmail(email)}
+                        className={cn(
+                          "p-4 rounded-xl border max-w-[80%] cursor-pointer transition hover:brightness-110",
+                          email.type === 'sent'
+                            ? "bg-primary/10 border-primary/20 ml-auto text-right"
+                            : "bg-secondary/50 border-secondary/50"
+                        )}
+                      >
+                        <div className="flex items-center justify-between gap-2 mb-2">
+                          <span className="text-sm font-semibold text-foreground">
+                            {email.type === 'sent' ? 'You' : email.lead?.name || email.from}
+                          </span>
+                          <span className="text-xs text-muted-foreground">
+                            {new Date(email.timestamp).toLocaleString()}
+                          </span>
+                        </div>
+                        <p className="text-lg font-medium mb-1">{email.subject}</p>
+                        <p className="text-sm text-muted-foreground whitespace-pre-wrap">
+                          {preview}
+                        </p>
+                        <p className="text-[11px] text-primary/80 mt-1">Click to open</p>
+                      </motion.div>
+                    );
+                  })}
                 </div>
               )}
             </GlassCard>
           </div>
           <div className="w-80">
             <GlassCard className="p-5">
-              <h3 className="font-semibold text-foreground mb-4">Quick Reply</h3>
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="font-semibold text-foreground">Quick Reply</h3>
+                <GlowButton
+                  variant="secondary"
+                  className="px-3"
+                  onClick={() => handleGenerateReply()}
+                  disabled={!effectiveReplyTarget || generatingReply}
+                >
+                  {generatingReply ? (
+                    <>
+                      <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                      Generating...
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="w-4 h-4" />
+                      Generate
+                    </>
+                  )}
+                </GlowButton>
+              </div>
               <div className="space-y-3">
                 <input
-                  value={`Re: ${conversation[conversation.length - 1]?.subject || ''}`}
+                  value={`Re: ${effectiveReplyTarget?.subject || conversation[conversation.length - 1]?.subject || ''}`}
                   readOnly
                   className="w-full bg-input-background border border-border rounded-xl px-4 py-2 text-sm text-foreground"
                 />
                 <textarea
+                  value={replyBody}
+                  onChange={(e) => setReplyBody(e.target.value)}
                   placeholder="Write your reply..."
                   className="w-full h-48 bg-input-background border border-border rounded-xl px-4 py-3 text-sm text-foreground resize-none focus:outline-none focus:border-primary/50"
                 />
-                <GlowButton className="w-full" disabled>
-                  <Reply className="w-4 h-4 mr-2" />
-                  Send Reply (Coming Soon)
+                <GlowButton className="w-full" onClick={handleReply} disabled={!effectiveReplyTarget || !replyBody.trim() || replying}>
+                  {replying ? (
+                    <>
+                      <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                      Sending...
+                    </>
+                  ) : (
+                    <>
+                      <Reply className="w-4 h-4 mr-2" />
+                      Send Reply
+                    </>
+                  )}
                 </GlowButton>
+                {!effectiveReplyTarget && (
+                  <p className="text-xs text-muted-foreground text-center">
+                    Waiting for a reply from this lead before you can respond here.
+                  </p>
+                )}
               </div>
             </GlassCard>
           </div>
         </div>
+        <AnimatePresence>
+          {openEmail && (
+            <EmailDetailModal
+              email={openEmail}
+              onClose={() => setOpenEmail(null)}
+              onReply={(email) => {
+                setReplyTarget(email);
+                setOpenEmail(null);
+              }}
+              onDelete={handleDeleteEmail}
+            />
+          )}
+        </AnimatePresence>
       </div>
     );
   }
@@ -299,15 +505,31 @@ export default function OutreachView() {
           {/* Lead picker */}
           <div className="lg:col-span-2 space-y-4">
             <GlassCard className="p-5">
-              <h3 className="font-semibold text-foreground mb-4 flex items-center gap-2">
+              <h3 className="font-semibold text-foreground mb-3 flex items-center gap-2">
                 <Users className="w-4 h-4 text-primary" />
                 Leads
               </h3>
+              <div className="relative mb-3">
+                <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  value={leadSearch}
+                  onChange={(e) => setLeadSearch(e.target.value)}
+                  placeholder="Search leads by name or email..."
+                  className="w-full bg-input-background border border-border rounded-xl pl-9 pr-3 py-2 text-sm text-foreground outline-none focus:border-primary/50 placeholder:text-muted-foreground"
+                />
+              </div>
               <div className="space-y-2 max-h-[520px] overflow-y-auto pr-1">
                 {leads.length === 0 && (
                   <div className="text-sm text-muted-foreground text-center py-6">No leads yet. Scrape some leads first.</div>
                 )}
-                {leads.map((lead) => {
+                {leads.length > 0 && filteredLeads.length === 0 && (
+                  <div className="text-sm text-muted-foreground text-center py-6">
+                    {leadSearch
+                      ? `No leads match "${leadSearch}".`
+                      : 'All leads have replied — continue those in Inbox & Conversations.'}
+                  </div>
+                )}
+                {filteredLeads.map((lead) => {
                   const meta = statusMeta(lead.emailStatus);
                   return (
                     <button
@@ -479,15 +701,36 @@ export default function OutreachView() {
           {/* Conversation list */}
           <div className="lg:col-span-1 space-y-4">
             <GlassCard className="p-5">
-              <h3 className="font-semibold text-foreground mb-4 flex items-center gap-2">
-                <Inbox className="w-4 h-4 text-primary" />
-                Conversations
-              </h3>
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="font-semibold text-foreground flex items-center gap-2">
+                  <Inbox className="w-4 h-4 text-primary" />
+                  Conversations
+                </h3>
+                <button
+                  onClick={handleSyncInbox}
+                  disabled={syncing}
+                  className="text-xs text-primary hover:text-primary/80 flex items-center gap-1 disabled:opacity-50"
+                >
+                  <RefreshCw className={cn("w-3.5 h-3.5", syncing && "animate-spin")} />
+                  Sync
+                </button>
+              </div>
+              <div className="relative mb-3">
+                <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  value={inboxSearch}
+                  onChange={(e) => setInboxSearch(e.target.value)}
+                  placeholder="Search by name, email, or subject..."
+                  className="w-full bg-input-background border border-border rounded-xl pl-9 pr-3 py-2 text-sm text-foreground outline-none focus:border-primary/50 placeholder:text-muted-foreground"
+                />
+              </div>
               <div className="space-y-2 max-h-[600px] overflow-y-auto pr-1">
                 {conversations.length === 0 ? (
                   <div className="text-sm text-muted-foreground text-center py-6">No conversations yet. Send an email first!</div>
+                ) : filteredConversations.length === 0 ? (
+                  <div className="text-sm text-muted-foreground text-center py-6">No conversations match "{inboxSearch}".</div>
                 ) : (
-                  conversations.map((conv) => {
+                  filteredConversations.map((conv) => {
                     const lastEmail = conv.lastEmail;
                     return (
                       <button

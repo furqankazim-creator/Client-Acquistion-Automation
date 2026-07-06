@@ -32,7 +32,7 @@ async function runOnce() {
     try {
       const { subject, body } = await outreachComposer.composeFollowUp(lead);
 
-      await emailService.sendEmail({ to: lead.email, subject, body });
+      await emailService.sendEmail({ to: lead.email, subject, body, userId: lead.user });
 
       const now = new Date();
       lead.emailStatus = 'followed_up';

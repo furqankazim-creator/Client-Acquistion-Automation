@@ -1,6 +1,9 @@
 
 const Email = require('../models/Email');
 const Lead = require('../models/Lead');
+const DeletedMessage = require('../models/DeletedMessage');
+const emailService = require('../utils/emailService');
+const imapService = require('../utils/imapService');
 
 // @desc Get all emails for a user
 // @route GET /api/emails
@@ -123,6 +126,109 @@ exports.saveReceivedEmail = async (req, res) => {
   }
 };
 
+// @desc Manually trigger an inbox check for new replies (Gmail IMAP)
+// @route POST /api/emails/sync-inbox
+// @access Private
+exports.syncInbox = async (req, res) => {
+  try {
+    const { added } = await imapService.checkInbox({ full: true });
+    res.status(200).json({
+      status: 'success',
+      message: added > 0 ? `Found ${added} new repl${added === 1 ? 'y' : 'ies'}` : 'No new replies',
+      data: { added }
+    });
+  } catch (err) {
+    console.error('Sync inbox error:', err);
+    res.status(500).json({ status: 'error', message: err.message || 'Failed to sync inbox' });
+  }
+};
+
+// @desc AI-generate a reply body for a received email, based on its content
+// @route POST /api/emails/:id/compose-reply
+// @access Private
+exports.composeReply = async (req, res) => {
+  try {
+    const original = await Email.findOne({ _id: req.params.id, user: req.user._id }).populate('lead');
+    if (!original) return res.status(404).json({ status: 'error', message: 'Original email not found' });
+
+    const outreachComposer = require('../utils/outreachComposer');
+    const { body } = await outreachComposer.composeReply(original.lead, original);
+
+    res.json({
+      status: 'success',
+      data: { body }
+    });
+  } catch (err) {
+    console.error('Compose reply error:', err);
+    res.status(err.status || 500).json({ status: 'error', message: err.message || 'Failed to compose reply' });
+  }
+};
+
+// @desc Reply to a received email (keeps Gmail-side threading via In-Reply-To)
+// @route POST /api/emails/:id/reply
+// @access Private
+exports.replyToEmail = async (req, res) => {
+  try {
+    if (!emailService.isConfigured()) {
+      return res.status(503).json({
+        status: 'error',
+        message: 'Email is not configured. Add EMAIL_USER and EMAIL_PASS (Gmail App Password) to backend/.env'
+      });
+    }
+
+    const userId = req.user._id;
+    const { body } = req.body;
+    if (!body) return res.status(400).json({ status: 'error', message: 'Reply body is required' });
+
+    const original = await Email.findOne({ _id: req.params.id, user: userId }).populate('lead');
+    if (!original) return res.status(404).json({ status: 'error', message: 'Original email not found' });
+
+    const subject = /^re:/i.test(original.subject) ? original.subject : `Re: ${original.subject}`;
+    const recipient = original.type === 'received' ? original.from : original.to;
+
+    const info = await emailService.sendEmail({
+      to: recipient,
+      subject,
+      body,
+      userId,
+      inReplyTo: original.gmailMessageId,
+      references: original.gmailMessageId,
+    });
+
+    const email = await Email.create({
+      user: userId,
+      lead: original.lead._id,
+      type: 'sent',
+      subject,
+      body,
+      from: process.env.EMAIL_USER,
+      to: recipient,
+      timestamp: new Date(),
+      gmailMessageId: info.messageId,
+      inReplyTo: original._id,
+    });
+
+    await Lead.findByIdAndUpdate(original.lead._id, {
+      $push: {
+        activityLog: {
+          action: 'reply_sent',
+          note: `Replied to ${recipient} — "${subject}"`,
+          at: new Date(),
+        },
+      },
+    });
+
+    res.status(201).json({
+      status: 'success',
+      message: `Reply sent to ${recipient}`,
+      data: { email }
+    });
+  } catch (err) {
+    console.error('Reply to email error:', err);
+    res.status(err.status || 500).json({ status: 'error', message: err.message || 'Failed to send reply' });
+  }
+};
+
 // @desc Delete an email
 // @route DELETE /api/emails/:id
 // @access Private
@@ -135,6 +241,17 @@ exports.deleteEmail = async (req, res) => {
     if (!email) {
       return res.status(404).json({ status: 'error', message: 'Email not found' });
     }
+
+    // Tombstone the Gmail message so a later "Sync Inbox" doesn't re-import it —
+    // the message still physically exists in the mailbox, only our copy is gone.
+    if (email.gmailMessageId) {
+      await DeletedMessage.updateOne(
+        { gmailMessageId: email.gmailMessageId },
+        { $setOnInsert: { user: req.user._id, gmailMessageId: email.gmailMessageId } },
+        { upsert: true }
+      );
+    }
+
     res.status(200).json({
       status: 'success',
       message: 'Email deleted'

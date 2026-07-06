@@ -1,4 +1,5 @@
 const Meeting = require('../models/Meeting');
+const notificationService = require('../utils/notificationService');
 
 // @desc    Get all meetings for user
 // @route   GET /api/meetings
@@ -34,6 +35,13 @@ exports.createMeeting = async (req, res) => {
       notes:    notes    || '',
       status:   'confirmed',
     });
+
+    await notificationService.notify(
+      req.user._id,
+      'meeting',
+      `Meeting booked: ${title} — ${date} ${time}`,
+      { meetingId: meeting._id }
+    );
 
     res.status(201).json({ status: 'success', data: { meeting } });
   } catch (err) {

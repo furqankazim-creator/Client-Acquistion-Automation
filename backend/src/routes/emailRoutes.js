@@ -6,6 +6,9 @@ const {
   getEmailsForLead,
   saveSentEmail,
   saveReceivedEmail,
+  syncInbox,
+  replyToEmail,
+  composeReply,
   deleteEmail
 } = require('../controllers/emailController');
 const { protect } = require('../middleware/authMiddleware');
@@ -16,6 +19,9 @@ router.get('/', getEmails);
 router.get('/lead/:leadId', getEmailsForLead);
 router.post('/', saveSentEmail);
 router.post('/received', saveReceivedEmail);
+router.post('/sync-inbox', syncInbox);
+router.post('/:id/reply', replyToEmail);
+router.post('/:id/compose-reply', composeReply);
 router.delete('/:id', deleteEmail);
 
 module.exports = router;

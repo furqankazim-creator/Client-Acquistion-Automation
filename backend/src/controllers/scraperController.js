@@ -443,7 +443,7 @@ Return ONLY valid JSON:
               const freshLead = await Lead.findById(lead._id); // has updated audit-based score
               const { subject, body } = await outreachComposer.composeInitial(freshLead);
               const extraHtml = outreachComposer.buildAuditReportHtml(newAudit);
-              await emailService.sendEmail({ to: freshLead.email, subject, body, extraHtml });
+              await emailService.sendEmail({ to: freshLead.email, subject, body, extraHtml, userId: freshLead.user });
               await Lead.findByIdAndUpdate(lead._id, {
                 emailStatus: 'sent',
                 initialEmailSentAt: new Date(),

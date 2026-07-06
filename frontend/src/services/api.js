@@ -170,7 +170,28 @@ export const emailAPI = {
     method: 'POST',
     body: JSON.stringify(data)
   }),
+  syncInbox: () => apiRequest('/emails/sync-inbox', { method: 'POST' }),
+  replyToEmail: (emailId, body) => apiRequest(`/emails/${emailId}/reply`, {
+    method: 'POST',
+    body: JSON.stringify({ body })
+  }),
+  composeReply: (emailId) => apiRequest(`/emails/${emailId}/compose-reply`, { method: 'POST' }),
   deleteEmail: (id) => apiRequest(`/emails/${id}`, { method: 'DELETE' })
+};
+
+// Notifications API
+export const notificationsAPI = {
+  getNotifications: () => apiRequest('/notifications'),
+  markAllRead: () => apiRequest('/notifications/mark-all-read', { method: 'POST' }),
+};
+
+// Settings API
+export const settingsAPI = {
+  getEmailTemplate: () => apiRequest('/settings/email-template'),
+  updateEmailTemplate: (data) => apiRequest('/settings/email-template', {
+    method: 'PUT',
+    body: JSON.stringify(data)
+  }),
 };
 
 export default apiRequest;
