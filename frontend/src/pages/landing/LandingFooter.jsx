@@ -13,7 +13,18 @@ export default function LandingFooter() {
             <span className="font-bold text-foreground" style={{ fontFamily: "Orbitron, sans-serif" }}>Client Acquisition Automation</span>
             <span className="text-muted-foreground text-sm ml-2">© 2026 Client Acquisition Automation</span>
           </div>
-          <div className="flex gap-6 text-sm text-muted-foreground">
+          <div className="flex items-center gap-6 text-sm text-muted-foreground">
+            <span>
+              Built By{" "}
+              <a
+                href="https://timeglobaltech.com/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-foreground hover:underline font-medium"
+              >
+                Time Global
+              </a>
+            </span>
             {["Privacy", "Terms", "Security", "Support"].map(l => <a key={l} href="#" className="hover:text-foreground transition-colors">{l}</a>)}
           </div>
         </div>

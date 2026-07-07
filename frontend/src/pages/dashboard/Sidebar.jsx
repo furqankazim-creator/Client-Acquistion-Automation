@@ -69,7 +69,21 @@ export default function Sidebar({ view, setView, collapsed, setCollapsed }) {
               <LogOut className="w-3.5 h-3.5" />
             </button>
           </div>
-        ) : (
+        ) : null}
+        {!collapsed && (
+          <div className="mt-3 pt-3 border-t border-sidebar-border text-center text-[11px] text-muted-foreground">
+            Build By{" "}
+            <a
+              href="https://timeglobaltech.com/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-sidebar-primary hover:underline font-medium"
+            >
+              Time Global
+            </a>
+          </div>
+        )}
+        {collapsed && (
           <div className="w-7 h-7 rounded-full bg-gradient-to-br from-primary to-blue-500 flex items-center justify-center text-white text-xs font-bold">
             {getUserInitials(user?.name)}
           </div>
