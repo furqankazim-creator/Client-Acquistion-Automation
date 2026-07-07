@@ -4,6 +4,7 @@ import LandingPage from "../pages/landing/LandingPage";
 import DashboardPage from "../pages/dashboard/DashboardPage";
 import LoginPage from "../pages/auth/LoginPage";
 import RegisterPage from "../pages/auth/RegisterPage";
+import LoadingScreen from "../components/LoadingScreen";
 import { useAuth } from "../contexts/AuthContext";
 
 function App() {
@@ -11,11 +12,7 @@ function App() {
   const [authView, setAuthView] = useState(null); // 'login' or 'register'
 
   if (loading) {
-    return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <div className="w-8 h-8 border-2 border-purple-500/30 border-t-purple-500 rounded-full animate-spin"></div>
-      </div>
-    );
+    return <LoadingScreen />;
   }
 
   // Check user FIRST! If logged in, show dashboard immediately

@@ -2,13 +2,14 @@ import { useState, useEffect, useMemo } from "react";
 import { motion } from "motion/react";
 import {
   Folder, FolderOpen, ArrowLeft, Globe, MapPin, Phone, Mail,
-  Building2, Users, Star, CheckCircle, Loader2,
+  Building2, Users, Star, CheckCircle,
   RefreshCw, TrendingUp, AlertTriangle, Lightbulb, ExternalLink,
   Building, Search, X, Clock, FileText, Download
 } from "lucide-react";
 import { GlassCard, GlowButton } from "../../utils/helpers";
 import { scraperAPI } from "../../services/api";
 import { useDashboard } from "../../contexts/DashboardContext";
+import LoadingScreen from "../../components/LoadingScreen";
 
 // Helper to check if session is new
 function isNewAuditSession(scrapeDate) {
@@ -202,14 +203,7 @@ ${audit.recommendations.map((rec, i) => `${i+1}. ${rec}`).join('\n')}
 
   // If loading
   if (loading) {
-    return (
-      <div className="p-6 flex items-center justify-center min-h-[calc(100vh-64px)]">
-        <div className="flex flex-col items-center gap-3 text-muted-foreground">
-          <Loader2 className="w-12 h-12 animate-spin text-primary" />
-          <span className="text-lg">Loading Audit Dashboard...</span>
-        </div>
-      </div>
-    );
+    return <LoadingScreen fullScreen={false} />;
   }
 
   // Show single lead audit detail view

@@ -4,11 +4,12 @@ import {
   AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid,
   Tooltip, ResponsiveContainer, PieChart, Pie, Cell,
 } from "recharts";
-import { Loader2, RefreshCw, Send } from "lucide-react";
+import { RefreshCw, Send } from "lucide-react";
 import { GlassCard, GlowButton } from "../../utils/helpers";
 import { leadsAPI, scraperAPI } from "../../services/api";
 import { useDashboard } from "../../contexts/DashboardContext";
 import { useChartTooltipStyles } from "../../components/ChartTooltip";
+import LoadingScreen from "../../components/LoadingScreen";
 
 // Build last 8 month labels for chart
 function buildMonthlyBuckets() {
@@ -129,14 +130,7 @@ export default function DashboardMainView({ setView }) {
 
   // ── Loading ────────────────────────────────────────────────────────
   if (loading) {
-    return (
-      <div className="p-6 flex items-center justify-center min-h-[60vh]">
-        <div className="flex flex-col items-center gap-3 text-white/40">
-          <Loader2 className="w-8 h-8 animate-spin text-purple-500" />
-          <span className="text-sm">Loading…</span>
-        </div>
-      </div>
-    );
+    return <LoadingScreen fullScreen={false} />;
   }
 
   // ── Render ─────────────────────────────────────────────────────────

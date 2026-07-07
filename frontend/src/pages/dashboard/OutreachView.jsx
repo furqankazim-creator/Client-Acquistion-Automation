@@ -5,9 +5,10 @@ import { toast } from 'sonner';
 import { Sparkles, Send, RefreshCw, CheckCircle, Mail, Clock, Users, AlertTriangle, ArrowLeft, Inbox, Reply, X, Trash2, Search } from 'lucide-react';
 import { cn, GlowButton, GlassCard } from '../../utils/helpers';
 import { leadsAPI, emailAPI } from '../../services/api';
+import LoadingScreen from '../../components/LoadingScreen';
 
 // ── Gmail-style email detail modal ─────────────────────────────────────────
-function EmailDetailModal({ email, onClose, onReply, onDelete }) {
+function EmailDetailModal({ email, onClose, onReply, onDelete, onDeleteAll, deleting }) {
   if (!email) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -31,11 +32,21 @@ function EmailDetailModal({ email, onClose, onReply, onDelete }) {
           <div className="flex items-center gap-3 shrink-0 ml-3">
             <button
               onClick={() => onDelete(email)}
-              title="Delete email"
+              title="Delete this email"
               className="text-muted-foreground hover:text-red-500 transition-colors"
             >
               <Trash2 className="w-4 h-4" />
             </button>
+            {onDeleteAll && (
+              <button
+                onClick={onDeleteAll}
+                disabled={deleting}
+                title="Delete all emails in this conversation"
+                className="text-xs font-medium text-red-500/80 hover:text-red-500 transition-colors disabled:opacity-50 whitespace-nowrap"
+              >
+                Delete all
+              </button>
+            )}
             <button onClick={onClose} className="text-muted-foreground hover:text-foreground transition-colors">
               <X className="w-5 h-5" />
             </button>
@@ -85,6 +96,20 @@ export default function OutreachView() {
   const [generatingReply, setGeneratingReply] = useState(false);
   const [syncing, setSyncing] = useState(false);
 
+  // Select-multiple / delete-all state for the conversation thread
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+
+  // Select-multiple / delete-all state for the conversations list (inbox)
+  const [inboxSelectMode, setInboxSelectMode] = useState(false);
+  const [inboxSelectedLeadIds, setInboxSelectedLeadIds] = useState([]);
+
+  // Select-multiple / delete-all state for the Send Emails lead picker
+  const [leadSelectMode, setLeadSelectMode] = useState(false);
+  const [leadSelectedIds, setLeadSelectedIds] = useState([]);
+  const [leadBulkDeleting, setLeadBulkDeleting] = useState(false);
+
   // Search
   const [leadSearch, setLeadSearch] = useState('');
   const [inboxSearch, setInboxSearch] = useState('');
@@ -118,6 +143,8 @@ export default function OutreachView() {
       setSelectedConversationLead(lead);
       setReplyTarget(null);
       setReplyBody('');
+      setSelectMode(false);
+      setSelectedIds([]);
     } catch (err) {
       toast.error('Failed to load conversation');
     } finally {
@@ -165,10 +192,139 @@ export default function OutreachView() {
       setOpenEmail(null);
       setConversation((prev) => prev.filter((e) => e._id !== email._id));
       setEmails((prev) => prev.filter((e) => e._id !== email._id));
+      setSelectedIds((prev) => prev.filter((id) => id !== email._id));
     } catch (err) {
       toast.error(err.message || 'Failed to delete email');
     }
   };
+
+  const toggleSelectMode = () => {
+    setSelectMode((v) => !v);
+    setSelectedIds([]);
+  };
+
+  const toggleSelectAllInConversation = () => {
+    const allSelected = conversation.length > 0 && conversation.every((e) => selectedIds.includes(e._id));
+    setSelectedIds(allSelected ? [] : conversation.map((e) => e._id));
+  };
+
+  const toggleSelectEmail = (id) => {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const handleBulkDelete = async (ids, { onSuccess } = {}) => {
+    if (!ids.length) return;
+    if (!window.confirm(`Delete ${ids.length} email${ids.length > 1 ? 's' : ''}? This removes them permanently, including from the database.`)) return;
+    setBulkDeleting(true);
+    try {
+      await emailAPI.deleteEmails(ids);
+      toast.success(`${ids.length} email${ids.length > 1 ? 's' : ''} deleted`);
+      setConversation((prev) => prev.filter((e) => !ids.includes(e._id)));
+      setEmails((prev) => prev.filter((e) => !ids.includes(e._id)));
+      setSelectedIds((prev) => prev.filter((id) => !ids.includes(id)));
+      onSuccess?.();
+    } catch (err) {
+      toast.error(err.message || 'Failed to delete emails');
+    } finally {
+      setBulkDeleting(false);
+    }
+  };
+
+  const handleDeleteAllInConversation = () => {
+    handleBulkDelete(conversation.map((e) => e._id), { onSuccess: () => setSelectMode(false) });
+  };
+
+  // Inbox / conversations-list level select + delete (delete whole conversations
+  // without opening them)
+  const toggleInboxSelectMode = () => {
+    setInboxSelectMode((v) => !v);
+    setInboxSelectedLeadIds([]);
+  };
+
+  const toggleInboxSelectLead = (leadId) => {
+    setInboxSelectedLeadIds((prev) => (prev.includes(leadId) ? prev.filter((x) => x !== leadId) : [...prev, leadId]));
+  };
+
+  const toggleSelectAllInbox = () => {
+    const allSelected = filteredConversations.length > 0 &&
+      filteredConversations.every((c) => inboxSelectedLeadIds.includes(c.lead._id));
+    setInboxSelectedLeadIds(allSelected ? [] : filteredConversations.map((c) => c.lead._id));
+  };
+
+  const handleDeleteConversation = (conv) => {
+    handleBulkDelete(conv.emails.map((e) => e._id));
+  };
+
+  const handleDeleteSelectedConversations = () => {
+    const ids = conversations
+      .filter((c) => inboxSelectedLeadIds.includes(c.lead._id))
+      .flatMap((c) => c.emails.map((e) => e._id));
+    handleBulkDelete(ids, {
+      onSuccess: () => { setInboxSelectMode(false); setInboxSelectedLeadIds([]); }
+    });
+  };
+
+  const handleDeleteAllConversations = () => {
+    handleBulkDelete(emails.map((e) => e._id), {
+      onSuccess: () => { setInboxSelectMode(false); setInboxSelectedLeadIds([]); }
+    });
+  };
+
+  // Select-multiple / delete-all for the Send Emails lead picker
+  const toggleLeadSelectMode = () => {
+    setLeadSelectMode((v) => !v);
+    setLeadSelectedIds([]);
+  };
+
+  const toggleSelectAllLeads = () => {
+    const allSelected = filteredLeads.length > 0 &&
+      filteredLeads.every((l) => leadSelectedIds.includes(l._id));
+    setLeadSelectedIds(allSelected ? [] : filteredLeads.map((l) => l._id));
+  };
+
+  const toggleLeadSelect = (id) => {
+    setLeadSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const clearSelectedLeadIfDeleted = (ids) => {
+    if (selectedLeadId && ids.includes(selectedLeadId)) {
+      setSelectedLeadId(null);
+      setSelectedLead(null);
+    }
+  };
+
+  const handleDeleteLead = async (lead) => {
+    if (!window.confirm(`Delete lead "${lead.name}"? This removes the lead permanently, including from CRM and Leads.`)) return;
+    try {
+      await leadsAPI.deleteLead(lead._id);
+      toast.success('Lead deleted');
+      setLeads((prev) => prev.filter((l) => l._id !== lead._id));
+      clearSelectedLeadIfDeleted([lead._id]);
+    } catch (err) {
+      toast.error(err.message || 'Failed to delete lead');
+    }
+  };
+
+  const handleBulkDeleteLeads = async (ids) => {
+    if (!ids.length) return;
+    if (!window.confirm(`Delete ${ids.length} lead${ids.length > 1 ? 's' : ''}? This removes them permanently, including from CRM and Leads.`)) return;
+    setLeadBulkDeleting(true);
+    try {
+      await leadsAPI.deleteLeads(ids);
+      toast.success(`${ids.length} lead${ids.length > 1 ? 's' : ''} deleted`);
+      setLeads((prev) => prev.filter((l) => !ids.includes(l._id)));
+      clearSelectedLeadIfDeleted(ids);
+      setLeadSelectedIds([]);
+      setLeadSelectMode(false);
+    } catch (err) {
+      toast.error(err.message || 'Failed to delete leads');
+    } finally {
+      setLeadBulkDeleting(false);
+    }
+  };
+
+  const handleDeleteSelectedLeads = () => handleBulkDeleteLeads(leadSelectedIds);
+  const handleDeleteAllLeads = () => handleBulkDeleteLeads(filteredLeads.map((l) => l._id));
 
   const handleSyncInbox = async () => {
     setSyncing(true);
@@ -296,14 +452,7 @@ export default function OutreachView() {
   });
 
   if (loading) {
-    return (
-      <div className="p-6 flex items-center justify-center min-h-[calc(100vh-64px)]">
-        <div className="flex flex-col items-center gap-3 text-muted-foreground">
-          <RefreshCw className="w-8 h-8 animate-spin text-primary" />
-          <span className="text-sm">Loading outreach data...</span>
-        </div>
-      </div>
-    );
+    return <LoadingScreen fullScreen={false} />;
   }
 
   // Conversation detail view
@@ -316,6 +465,8 @@ export default function OutreachView() {
           <GlowButton variant="ghost" onClick={() => {
             setSelectedConversationLead(null);
             setConversation([]);
+            setSelectMode(false);
+            setSelectedIds([]);
           }} className="flex items-center gap-2">
             <ArrowLeft className="w-4 h-4" />
             Back
@@ -323,10 +474,44 @@ export default function OutreachView() {
           <h1 className="text-xl font-bold text-foreground" style={{ fontFamily: 'Orbitron, sans-serif' }}>
             Conversation with {selectedConversationLead.name}
           </h1>
-          <GlowButton variant="ghost" onClick={handleSyncInbox} disabled={syncing} className="flex items-center gap-2 ml-auto">
-            <RefreshCw className={cn("w-4 h-4", syncing && "animate-spin")} />
-            {syncing ? 'Syncing...' : 'Sync Inbox'}
-          </GlowButton>
+          <div className="flex items-center gap-2 ml-auto">
+            {selectMode && (
+              <GlowButton variant="ghost" onClick={toggleSelectAllInConversation} className="flex items-center gap-2">
+                {conversation.length > 0 && conversation.every((e) => selectedIds.includes(e._id)) ? 'Deselect All' : 'Select All'}
+              </GlowButton>
+            )}
+            {selectMode && selectedIds.length > 0 && (
+              <GlowButton
+                variant="secondary"
+                onClick={() => handleBulkDelete(selectedIds, { onSuccess: () => setSelectMode(false) })}
+                disabled={bulkDeleting}
+                className="flex items-center gap-2 text-red-500"
+              >
+                <Trash2 className="w-4 h-4" />
+                Delete ({selectedIds.length})
+              </GlowButton>
+            )}
+            {conversation.length > 0 && (
+              <GlowButton variant="ghost" onClick={toggleSelectMode} className="flex items-center gap-2">
+                {selectMode ? 'Cancel' : 'Select'}
+              </GlowButton>
+            )}
+            {conversation.length > 0 && (
+              <GlowButton
+                variant="ghost"
+                onClick={handleDeleteAllInConversation}
+                disabled={bulkDeleting}
+                className="flex items-center gap-2 text-red-500"
+              >
+                <Trash2 className="w-4 h-4" />
+                Delete All
+              </GlowButton>
+            )}
+            <GlowButton variant="ghost" onClick={handleSyncInbox} disabled={syncing} className="flex items-center gap-2">
+              <RefreshCw className={cn("w-4 h-4", syncing && "animate-spin")} />
+              {syncing ? 'Syncing...' : 'Sync Inbox'}
+            </GlowButton>
+          </div>
         </div>
         <div className="flex gap-4">
           <div className="flex-1">
@@ -350,27 +535,48 @@ export default function OutreachView() {
                         key={email._id}
                         initial={{ opacity: 0, y: 10 }}
                         animate={{ opacity: 1, y: 0 }}
-                        onClick={() => setOpenEmail(email)}
+                        onClick={() => (selectMode ? toggleSelectEmail(email._id) : setOpenEmail(email))}
                         className={cn(
                           "p-4 rounded-xl border max-w-[80%] cursor-pointer transition hover:brightness-110",
+                          selectedIds.includes(email._id) && "ring-2 ring-primary",
                           email.type === 'sent'
                             ? "bg-primary/10 border-primary/20 ml-auto text-right"
                             : "bg-secondary/50 border-secondary/50"
                         )}
                       >
                         <div className="flex items-center justify-between gap-2 mb-2">
-                          <span className="text-sm font-semibold text-foreground">
-                            {email.type === 'sent' ? 'You' : email.lead?.name || email.from}
-                          </span>
-                          <span className="text-xs text-muted-foreground">
-                            {new Date(email.timestamp).toLocaleString()}
-                          </span>
+                          <div className="flex items-center gap-2">
+                            {selectMode && (
+                              <input
+                                type="checkbox"
+                                checked={selectedIds.includes(email._id)}
+                                onChange={() => toggleSelectEmail(email._id)}
+                                onClick={(e) => e.stopPropagation()}
+                                className="w-3.5 h-3.5 accent-primary shrink-0"
+                              />
+                            )}
+                            <span className="text-sm font-semibold text-foreground">
+                              {email.type === 'sent' ? 'You' : email.lead?.name || email.from}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="text-xs text-muted-foreground">
+                              {new Date(email.timestamp).toLocaleString()}
+                            </span>
+                            <button
+                              onClick={(e) => { e.stopPropagation(); handleDeleteEmail(email); }}
+                              title="Delete email"
+                              className="text-muted-foreground hover:text-red-500 transition-colors"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         </div>
                         <p className="text-lg font-medium mb-1">{email.subject}</p>
                         <p className="text-sm text-muted-foreground whitespace-pre-wrap">
                           {preview}
                         </p>
-                        <p className="text-[11px] text-primary/80 mt-1">Click to open</p>
+                        <p className="text-[11px] text-primary/80 mt-1">{selectMode ? 'Click to select' : 'Click to open'}</p>
                       </motion.div>
                     );
                   })}
@@ -445,6 +651,11 @@ export default function OutreachView() {
                 setOpenEmail(null);
               }}
               onDelete={handleDeleteEmail}
+              onDeleteAll={() => {
+                setOpenEmail(null);
+                handleDeleteAllInConversation();
+              }}
+              deleting={bulkDeleting}
             />
           )}
         </AnimatePresence>
@@ -505,10 +716,52 @@ export default function OutreachView() {
           {/* Lead picker */}
           <div className="lg:col-span-2 space-y-4">
             <GlassCard className="p-5">
-              <h3 className="font-semibold text-foreground mb-3 flex items-center gap-2">
-                <Users className="w-4 h-4 text-primary" />
-                Leads
-              </h3>
+              <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
+                <h3 className="font-semibold text-foreground flex items-center gap-2">
+                  <Users className="w-4 h-4 text-primary" />
+                  Leads
+                </h3>
+                <div className="flex items-center gap-3">
+                  {leadSelectMode && (
+                    <button
+                      onClick={toggleSelectAllLeads}
+                      className="text-xs text-primary hover:text-primary/80"
+                    >
+                      {filteredLeads.length > 0 && filteredLeads.every((l) => leadSelectedIds.includes(l._id))
+                        ? 'Deselect All'
+                        : 'Select All'}
+                    </button>
+                  )}
+                  {leadSelectMode && leadSelectedIds.length > 0 && (
+                    <button
+                      onClick={handleDeleteSelectedLeads}
+                      disabled={leadBulkDeleting}
+                      className="text-xs text-red-500 hover:text-red-400 flex items-center gap-1 disabled:opacity-50"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      Delete ({leadSelectedIds.length})
+                    </button>
+                  )}
+                  {filteredLeads.length > 0 && (
+                    <button
+                      onClick={toggleLeadSelectMode}
+                      className="text-xs text-primary hover:text-primary/80"
+                    >
+                      {leadSelectMode ? 'Cancel' : 'Select'}
+                    </button>
+                  )}
+                  {filteredLeads.length > 0 && (
+                    <button
+                      onClick={handleDeleteAllLeads}
+                      disabled={leadBulkDeleting}
+                      className="text-xs text-red-500 hover:text-red-400 flex items-center gap-1 disabled:opacity-50"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      Delete All
+                    </button>
+                  )}
+                </div>
+              </div>
               <div className="relative mb-3">
                 <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
@@ -531,25 +784,47 @@ export default function OutreachView() {
                 )}
                 {filteredLeads.map((lead) => {
                   const meta = statusMeta(lead.emailStatus);
+                  const isSelected = leadSelectedIds.includes(lead._id);
                   return (
-                    <button
+                    <div
                       key={lead._id}
-                      onClick={() => selectLead(lead)}
+                      onClick={() => (leadSelectMode ? toggleLeadSelect(lead._id) : selectLead(lead))}
                       className={cn(
-                        "w-full text-left px-3 py-2.5 rounded-xl border transition",
+                        "w-full text-left px-3 py-2.5 rounded-xl border transition cursor-pointer",
+                        isSelected && "ring-2 ring-primary",
                         selectedLeadId === lead._id
                           ? "bg-primary/10 border-primary/40"
                           : "bg-card/50 border-border hover:border-border"
                       )}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-sm text-foreground font-medium truncate">{lead.name}</span>
-                        <span className={cn("text-[10px] px-2 py-0.5 rounded-full shrink-0 border", meta.cls)}>
-                          {meta.label}
-                        </span>
+                        <div className="flex items-center gap-2 min-w-0">
+                          {leadSelectMode && (
+                            <input
+                              type="checkbox"
+                              checked={isSelected}
+                              onChange={() => toggleLeadSelect(lead._id)}
+                              onClick={(e) => e.stopPropagation()}
+                              className="w-3.5 h-3.5 accent-primary shrink-0"
+                            />
+                          )}
+                          <span className="text-sm text-foreground font-medium truncate">{lead.name}</span>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className={cn("text-[10px] px-2 py-0.5 rounded-full border", meta.cls)}>
+                            {meta.label}
+                          </span>
+                          <button
+                            onClick={(e) => { e.stopPropagation(); handleDeleteLead(lead); }}
+                            title="Delete this lead"
+                            className="text-muted-foreground hover:text-red-500 transition-colors"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </div>
                       <div className="text-xs text-muted-foreground truncate mt-0.5">{lead.email || 'no email'}</div>
-                    </button>
+                    </div>
                   );
                 })}
               </div>
@@ -701,19 +976,59 @@ export default function OutreachView() {
           {/* Conversation list */}
           <div className="lg:col-span-1 space-y-4">
             <GlassCard className="p-5">
-              <div className="flex items-center justify-between mb-4">
+              <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
                 <h3 className="font-semibold text-foreground flex items-center gap-2">
                   <Inbox className="w-4 h-4 text-primary" />
                   Conversations
                 </h3>
-                <button
-                  onClick={handleSyncInbox}
-                  disabled={syncing}
-                  className="text-xs text-primary hover:text-primary/80 flex items-center gap-1 disabled:opacity-50"
-                >
-                  <RefreshCw className={cn("w-3.5 h-3.5", syncing && "animate-spin")} />
-                  Sync
-                </button>
+                <div className="flex items-center gap-3">
+                  {inboxSelectMode && (
+                    <button
+                      onClick={toggleSelectAllInbox}
+                      className="text-xs text-primary hover:text-primary/80"
+                    >
+                      {filteredConversations.length > 0 && filteredConversations.every((c) => inboxSelectedLeadIds.includes(c.lead._id))
+                        ? 'Deselect All'
+                        : 'Select All'}
+                    </button>
+                  )}
+                  {inboxSelectMode && inboxSelectedLeadIds.length > 0 && (
+                    <button
+                      onClick={handleDeleteSelectedConversations}
+                      disabled={bulkDeleting}
+                      className="text-xs text-red-500 hover:text-red-400 flex items-center gap-1 disabled:opacity-50"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      Delete ({inboxSelectedLeadIds.length})
+                    </button>
+                  )}
+                  {conversations.length > 0 && (
+                    <button
+                      onClick={toggleInboxSelectMode}
+                      className="text-xs text-primary hover:text-primary/80"
+                    >
+                      {inboxSelectMode ? 'Cancel' : 'Select'}
+                    </button>
+                  )}
+                  {conversations.length > 0 && (
+                    <button
+                      onClick={handleDeleteAllConversations}
+                      disabled={bulkDeleting}
+                      className="text-xs text-red-500 hover:text-red-400 flex items-center gap-1 disabled:opacity-50"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      Delete All
+                    </button>
+                  )}
+                  <button
+                    onClick={handleSyncInbox}
+                    disabled={syncing}
+                    className="text-xs text-primary hover:text-primary/80 flex items-center gap-1 disabled:opacity-50"
+                  >
+                    <RefreshCw className={cn("w-3.5 h-3.5", syncing && "animate-spin")} />
+                    Sync
+                  </button>
+                </div>
               </div>
               <div className="relative mb-3">
                 <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
@@ -732,24 +1047,46 @@ export default function OutreachView() {
                 ) : (
                   filteredConversations.map((conv) => {
                     const lastEmail = conv.lastEmail;
+                    const isSelected = inboxSelectedLeadIds.includes(conv.lead._id);
                     return (
-                      <button
+                      <div
                         key={conv.lead._id}
-                        onClick={() => loadConversation(conv.lead)}
+                        onClick={() => (inboxSelectMode ? toggleInboxSelectLead(conv.lead._id) : loadConversation(conv.lead))}
                         className={cn(
-                          "w-full text-left px-3 py-3 rounded-xl border transition",
+                          "w-full text-left px-3 py-3 rounded-xl border transition cursor-pointer",
+                          isSelected && "ring-2 ring-primary",
                           selectedConversationLead?._id === conv.lead._id
                             ? "bg-primary/10 border-primary/40"
                             : "bg-card/50 border-border hover:border-border"
                         )}
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-sm text-foreground font-medium truncate">{conv.lead.name}</span>
-                          {conv.hasReplied && (
-                            <span className="text-[10px] px-2 py-0.5 rounded-full bg-green-500/20 text-green-700 dark:text-green-400 border border-green-500/30">
-                              New Reply
-                            </span>
-                          )}
+                          <div className="flex items-center gap-2 min-w-0">
+                            {inboxSelectMode && (
+                              <input
+                                type="checkbox"
+                                checked={isSelected}
+                                onChange={() => toggleInboxSelectLead(conv.lead._id)}
+                                onClick={(e) => e.stopPropagation()}
+                                className="w-3.5 h-3.5 accent-primary shrink-0"
+                              />
+                            )}
+                            <span className="text-sm text-foreground font-medium truncate">{conv.lead.name}</span>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            {conv.hasReplied && (
+                              <span className="text-[10px] px-2 py-0.5 rounded-full bg-green-500/20 text-green-700 dark:text-green-400 border border-green-500/30">
+                                New Reply
+                              </span>
+                            )}
+                            <button
+                              onClick={(e) => { e.stopPropagation(); handleDeleteConversation(conv); }}
+                              title="Delete this conversation"
+                              className="text-muted-foreground hover:text-red-500 transition-colors"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         </div>
                         {lastEmail && (
                           <>
@@ -760,7 +1097,7 @@ export default function OutreachView() {
                             </p>
                           </>
                         )}
-                      </button>
+                      </div>
                     );
                   })
                 )}

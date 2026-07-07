@@ -9,7 +9,8 @@ const {
   syncInbox,
   replyToEmail,
   composeReply,
-  deleteEmail
+  deleteEmail,
+  deleteEmails
 } = require('../controllers/emailController');
 const { protect } = require('../middleware/authMiddleware');
 
@@ -22,6 +23,7 @@ router.post('/received', saveReceivedEmail);
 router.post('/sync-inbox', syncInbox);
 router.post('/:id/reply', replyToEmail);
 router.post('/:id/compose-reply', composeReply);
+router.delete('/bulk', deleteEmails);
 router.delete('/:id', deleteEmail);
 
 module.exports = router;

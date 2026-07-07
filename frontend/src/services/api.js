@@ -72,6 +72,10 @@ export const leadsAPI = {
   deleteLead: (id) => apiRequest(`/leads/${id}`, {
     method: 'DELETE',
   }),
+  deleteLeads: (ids) => apiRequest('/leads/bulk', {
+    method: 'DELETE',
+    body: JSON.stringify({ ids }),
+  }),
   composeEmail: (id, stage) => apiRequest(`/leads/${id}/compose-email`, {
     method: 'POST',
     body: JSON.stringify({ stage }),
@@ -176,7 +180,11 @@ export const emailAPI = {
     body: JSON.stringify({ body })
   }),
   composeReply: (emailId) => apiRequest(`/emails/${emailId}/compose-reply`, { method: 'POST' }),
-  deleteEmail: (id) => apiRequest(`/emails/${id}`, { method: 'DELETE' })
+  deleteEmail: (id) => apiRequest(`/emails/${id}`, { method: 'DELETE' }),
+  deleteEmails: (ids) => apiRequest('/emails/bulk', {
+    method: 'DELETE',
+    body: JSON.stringify({ ids })
+  })
 };
 
 // Notifications API

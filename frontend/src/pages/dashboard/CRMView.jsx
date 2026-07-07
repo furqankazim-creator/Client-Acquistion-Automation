@@ -2,12 +2,13 @@ import { useState, useEffect, useMemo } from 'react';
 import { motion } from 'motion/react';
 import {
   Folder, FolderOpen, ArrowLeft, Globe, MapPin, Phone, Mail,
-  Building2, Users, Star, CheckCircle, Loader2,
+  Building2, Users, Star, CheckCircle,
   RefreshCw, TrendingUp, AlertTriangle, Lightbulb, ExternalLink,
   Building, Search, X, Clock
 } from 'lucide-react';
 import { GlassCard, GlowButton } from '../../utils/helpers';
 import { crmAPI } from '../../services/api';
+import LoadingScreen from '../../components/LoadingScreen';
 
 // ── Score badge ──────────────────────────────────────────────────────────────
 function ScoreBar({ label, value, color }) {
@@ -124,14 +125,7 @@ export default function CRMView() {
 
   // ── Loading ────────────────────────────────────────────────────────────────
   if (loading) {
-    return (
-      <div className="p-6 flex items-center justify-center min-h-[60vh]">
-        <div className="flex flex-col items-center gap-3 text-muted-foreground">
-          <Loader2 className="w-8 h-8 animate-spin text-primary" />
-          <span className="text-sm">Loading CRM…</span>
-        </div>
-      </div>
-    );
+    return <LoadingScreen fullScreen={false} />;
   }
 
   // ── Client detail view ─────────────────────────────────────────────────────

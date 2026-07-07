@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { cn, GlowButton, GlassCard, ScoreBadge } from "../../utils/helpers";
 import { leadsAPI } from "../../services/api";
+import LoadingScreen from "../../components/LoadingScreen";
 
 const PIPELINE_STAGES = [
   'New Lead', 'Contacted', 'Meeting Booked', 'Discovery',
@@ -293,6 +294,7 @@ export default function LeadsView({ setView }) {
   const [allLeads, setAllLeads] = useState([]);
   const [showAll,  setShowAll]  = useState(false);
   const [loading,  setLoading]  = useState(true);
+  const [initialLoad, setInitialLoad] = useState(true);
   const [finding,  setFinding]  = useState(false);
   const [found,    setFound]    = useState(false);
   const [filter,   setFilter]   = useState('All');
@@ -324,6 +326,7 @@ export default function LeadsView({ setView }) {
       setAllLeads(res.data.leads);
     } catch (err) { console.error(err); }
     setLoading(false);
+    setInitialLoad(false);
   };
 
   useEffect(() => { fetchLeads(); }, []);
@@ -345,6 +348,10 @@ export default function LeadsView({ setView }) {
     setAllLeads(prev => prev.map(l => l._id === updated._id ? { ...l, ...updated } : l));
     setSelectedLead(prev => prev ? { ...prev, ...updated } : prev);
   };
+
+  if (initialLoad) {
+    return <LoadingScreen fullScreen={false} />;
+  }
 
   return (
     <div className="p-6 space-y-5">

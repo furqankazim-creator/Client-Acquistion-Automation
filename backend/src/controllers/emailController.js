@@ -229,6 +229,48 @@ exports.replyToEmail = async (req, res) => {
   }
 };
 
+// @desc Delete multiple emails at once (select-multiple or delete-all)
+// @route DELETE /api/emails/bulk
+// @access Private
+exports.deleteEmails = async (req, res) => {
+  try {
+    const { ids } = req.body;
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return res.status(400).json({ status: 'error', message: 'ids array is required' });
+    }
+
+    const emails = await Email.find({ _id: { $in: ids }, user: req.user._id });
+    if (emails.length === 0) {
+      return res.status(404).json({ status: 'error', message: 'No matching emails found' });
+    }
+
+    await Email.deleteMany({ _id: { $in: emails.map(e => e._id) }, user: req.user._id });
+
+    // Tombstone any Gmail messages so a later "Sync Inbox" doesn't re-import them
+    const gmailIds = emails.filter(e => e.gmailMessageId).map(e => e.gmailMessageId);
+    if (gmailIds.length > 0) {
+      await DeletedMessage.bulkWrite(
+        gmailIds.map(gmailMessageId => ({
+          updateOne: {
+            filter: { gmailMessageId },
+            update: { $setOnInsert: { user: req.user._id, gmailMessageId } },
+            upsert: true
+          }
+        }))
+      );
+    }
+
+    res.status(200).json({
+      status: 'success',
+      message: `${emails.length} email${emails.length > 1 ? 's' : ''} deleted`,
+      data: { deletedCount: emails.length }
+    });
+  } catch (err) {
+    console.error('Bulk delete emails error:', err);
+    res.status(500).json({ status: 'error', message: 'Failed to delete emails' });
+  }
+};
+
 // @desc Delete an email
 // @route DELETE /api/emails/:id
 // @access Private

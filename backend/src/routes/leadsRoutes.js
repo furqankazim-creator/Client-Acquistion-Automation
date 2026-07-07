@@ -1,6 +1,6 @@
 const express = require('express');
 const {
-  getLeads, createLead, updateLead, deleteLead,
+  getLeads, createLead, updateLead, deleteLead, deleteLeads,
   getScrapedLeads, moveToLeads, composeEmail, sendEmail, addActivity
 } = require('../controllers/leadsController');
 const { protect } = require('../middleware/authMiddleware');
@@ -16,6 +16,9 @@ router.route('/scraped')
 
 router.route('/move')
   .post(protect, moveToLeads);
+
+router.route('/bulk')
+  .delete(protect, deleteLeads);
 
 router.route('/:id')
   .put(protect, updateLead)

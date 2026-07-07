@@ -196,6 +196,32 @@ exports.deleteLead = async (req, res) => {
   }
 };
 
+// @desc    Delete multiple leads at once (select-multiple or delete-all)
+// @route   DELETE /api/leads/bulk
+// @access  Private
+exports.deleteLeads = async (req, res) => {
+  try {
+    const { ids } = req.body;
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return res.status(400).json({ status: 'error', message: 'ids array is required' });
+    }
+
+    const result = await Lead.deleteMany({ _id: { $in: ids }, user: req.user._id });
+    if (result.deletedCount === 0) {
+      return res.status(404).json({ status: 'error', message: 'No matching leads found' });
+    }
+
+    res.status(200).json({
+      status: 'success',
+      message: `${result.deletedCount} lead${result.deletedCount > 1 ? 's' : ''} deleted`,
+      data: { deletedCount: result.deletedCount }
+    });
+  } catch (error) {
+    console.error('Bulk delete leads error:', error);
+    res.status(500).json({ status: 'error', message: 'Server error' });
+  }
+};
+
 // @desc    Generate AI outreach email for a lead
 // @route   POST /api/leads/:id/compose-email
 // @access  Private
