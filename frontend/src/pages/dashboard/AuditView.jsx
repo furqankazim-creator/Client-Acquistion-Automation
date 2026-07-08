@@ -1,13 +1,14 @@
 import { useState, useEffect, useMemo } from "react";
 import { motion } from "motion/react";
+import { toast } from "sonner";
 import {
   Folder, FolderOpen, ArrowLeft, Globe, MapPin, Phone, Mail,
-  Building2, Users, Star, CheckCircle,
+  Building2, Users, Star, CheckCircle, Trash2,
   RefreshCw, TrendingUp, AlertTriangle, Lightbulb, ExternalLink,
   Building, Search, X, Clock, FileText, Download
 } from "lucide-react";
 import { GlassCard, GlowButton } from "../../utils/helpers";
-import { scraperAPI } from "../../services/api";
+import { scraperAPI, leadsAPI } from "../../services/api";
 import { useDashboard } from "../../contexts/DashboardContext";
 import LoadingScreen from "../../components/LoadingScreen";
 
@@ -42,17 +43,31 @@ export default function AuditView() {
   const [selectedLead, setSelectedLead] = useState(null);
   const [auditLoading, setAuditLoading] = useState(false);
 
+  // Select-multiple / delete-all state for the session client table
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+
+  // Select-multiple / delete-all state for the folder grid (date-wise sessions)
+  const [folderSelectMode, setFolderSelectMode] = useState(false);
+  const [folderSelectedKeys, setFolderSelectedKeys] = useState([]);
+
   // Load grouped audits (date grouped)
   useEffect(() => {
     loadGroupedLeads();
   }, []);
 
+  const fetchGroupedAudits = async () => {
+    const res = await scraperAPI.getGroupedAudits();
+    return res.data.dateGrouped || {};
+  };
+
   const loadGroupedLeads = async () => {
     try {
       setLoading(true);
       setError(null);
-      const res = await scraperAPI.getGroupedAudits();
-      setDateGrouped(res.data.dateGrouped || {});
+      const grouped = await fetchGroupedAudits();
+      setDateGrouped(grouped);
     } catch (err) {
       console.error("Failed to load grouped audits", err);
       setError(err.message || "Failed to load audits");
@@ -60,6 +75,140 @@ export default function AuditView() {
       setLoading(false);
     }
   };
+
+  // Re-fetch groups after a delete and keep the currently open session/date in
+  // sync (sessions are keyed by identity, not id, since they're derived groups)
+  const refreshAfterDelete = async () => {
+    try {
+      const grouped = await fetchGroupedAudits();
+      setDateGrouped(grouped);
+      if (selectedDate && selectedSession) {
+        const bucket = grouped[selectedDate] || [];
+        const match = bucket.find((s) =>
+          s.country === selectedSession.country &&
+          s.city === selectedSession.city &&
+          s.category === selectedSession.category &&
+          s.batchNumber === selectedSession.batchNumber
+        );
+        setSelectedSession(match || null);
+        if (!match) setSelectedDate(null);
+      }
+    } catch (err) {
+      console.error("Failed to refresh after delete", err);
+    }
+  };
+
+  const toggleSelectMode = () => {
+    setSelectMode((v) => !v);
+    setSelectedIds([]);
+  };
+
+  const toggleSelect = (id) => {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const toggleSelectAll = () => {
+    const clients = selectedSession?.clients || [];
+    const allSelected = clients.length > 0 && clients.every((c) => selectedIds.includes(c._id));
+    setSelectedIds(allSelected ? [] : clients.map((c) => c._id));
+  };
+
+  const handleDeleteLead = async (lead) => {
+    if (!window.confirm(`Delete "${lead.name}"? This removes it permanently, including from Leads and CRM.`)) return;
+    try {
+      await leadsAPI.deleteLead(lead._id);
+      toast.success('Lead deleted');
+      setSelectedIds((prev) => prev.filter((id) => id !== lead._id));
+      await refreshAfterDelete();
+    } catch (err) {
+      toast.error(err.message || 'Failed to delete lead');
+    }
+  };
+
+  const handleBulkDeleteLeads = async (ids) => {
+    if (!ids.length) return;
+    if (!window.confirm(`Delete ${ids.length} lead${ids.length > 1 ? 's' : ''}? This removes them permanently, including from Leads and CRM.`)) return;
+    setBulkDeleting(true);
+    try {
+      await leadsAPI.deleteLeads(ids);
+      toast.success(`${ids.length} lead${ids.length > 1 ? 's' : ''} deleted`);
+      setSelectedIds([]);
+      setSelectMode(false);
+      await refreshAfterDelete();
+    } catch (err) {
+      toast.error(err.message || 'Failed to delete leads');
+    } finally {
+      setBulkDeleting(false);
+    }
+  };
+
+  const handleDeleteSelected = () => handleBulkDeleteLeads(selectedIds);
+  const handleDeleteAllInSession = () => handleBulkDeleteLeads((selectedSession?.clients || []).map((c) => c._id));
+
+  // Delete a whole folder from the grid — removes the session shell itself
+  // (via scrapeHistoryId) so it doesn't linger as an empty "0 businesses"
+  // folder, and works even when the session has no businesses yet.
+  const handleDeleteSession = async (session) => {
+    const count = (session.clients || []).length;
+    if (!window.confirm(`Delete this session${count > 0 ? ` and its ${count} business${count > 1 ? 'es' : ''}` : ''}? This removes the whole folder permanently.`)) return;
+    setBulkDeleting(true);
+    try {
+      if (session.scrapeHistoryId) {
+        await scraperAPI.deleteSession(session.scrapeHistoryId);
+      } else if (count > 0) {
+        await leadsAPI.deleteLeads(session.clients.map((c) => c._id));
+      }
+      toast.success('Session deleted');
+      await loadGroupedLeads();
+    } catch (err) {
+      toast.error(err.message || 'Failed to delete session');
+    } finally {
+      setBulkDeleting(false);
+    }
+  };
+
+  const toggleFolderSelectMode = () => {
+    setFolderSelectMode((v) => !v);
+    setFolderSelectedKeys([]);
+  };
+
+  const toggleFolderSelect = (key) => {
+    setFolderSelectedKeys((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
+  };
+
+  const toggleSelectAllFolders = () => {
+    const allKeys = allVisibleSessions.map((s) => s.key);
+    const allSelected = allKeys.length > 0 && allKeys.every((k) => folderSelectedKeys.includes(k));
+    setFolderSelectedKeys(allSelected ? [] : allKeys);
+  };
+
+  const handleDeleteFolders = async (keys) => {
+    if (!keys.length) return;
+    const targets = allVisibleSessions.filter((s) => keys.includes(s.key)).map((s) => s.session);
+    const count = targets.length;
+    if (!count) return;
+    if (!window.confirm(`Delete ${count} session${count > 1 ? 's' : ''}? This removes the whole folder(s) permanently, including any businesses inside them.`)) return;
+    setBulkDeleting(true);
+    try {
+      const withHistory = targets.filter((s) => s.scrapeHistoryId).map((s) => s.scrapeHistoryId);
+      const withoutHistory = targets.filter((s) => !s.scrapeHistoryId && (s.clients || []).length > 0);
+      if (withHistory.length) await scraperAPI.deleteSessions(withHistory);
+      for (const s of withoutHistory) {
+        await leadsAPI.deleteLeads(s.clients.map((c) => c._id));
+      }
+      toast.success(`${count} session${count > 1 ? 's' : ''} deleted`);
+      setFolderSelectedKeys([]);
+      setFolderSelectMode(false);
+      await loadGroupedLeads();
+    } catch (err) {
+      toast.error(err.message || 'Failed to delete sessions');
+    } finally {
+      setBulkDeleting(false);
+    }
+  };
+
+  const handleDeleteSelectedFolders = () => handleDeleteFolders(folderSelectedKeys);
+  const handleDeleteAllFolders = () => handleDeleteFolders(allVisibleSessions.map((s) => s.key));
 
   // Filter sessions based on search query
   const filteredDateGrouped = useMemo(() => {
@@ -92,6 +241,15 @@ export default function AuditView() {
   const totalLeads = dateKeys.reduce((sum, date) =>
     sum + filteredDateGrouped[date].reduce((s, session) =>
       s + (session.clients?.length || 0), 0), 0);
+
+  // Flat list of every visible folder (across all date groups) — used for the
+  // folder-grid select-all / delete-all controls
+  const allVisibleSessions = dateKeys.flatMap((dateKey) =>
+    filteredDateGrouped[dateKey].map((session, sessionIndex) => ({
+      key: `${dateKey}::${sessionIndex}`,
+      session,
+    }))
+  );
 
   const checkAndSetAudit = async (lead) => {
     if (!lead.site || lead.site === "N/A") {
@@ -322,9 +480,11 @@ ${audit.recommendations.map((rec, i) => `${i+1}. ${rec}`).join('\n')}
     const clients = selectedSession.clients || [];
     return (
       <div className="p-6 space-y-6">
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-4 flex-wrap">
           <GlowButton variant="ghost" onClick={() => {
             setSelectedSession(null);
+            setSelectMode(false);
+            setSelectedIds([]);
           }} className="flex items-center gap-2">
             <ArrowLeft className="w-4 h-4" />
             Back
@@ -338,6 +498,44 @@ ${audit.recommendations.map((rec, i) => `${i+1}. ${rec}`).join('\n')}
           <span className="text-xs text-gray-600/70 bg-gray-500/10 px-2 py-0.5 rounded-full">
             {selectedSession.scrapeDate} {selectedSession.scrapeTime || ''}
           </span>
+          <div className="flex items-center gap-3 ml-auto flex-wrap">
+            {selectMode && (
+              <button
+                onClick={toggleSelectAll}
+                className="text-xs px-3 py-1.5 rounded-lg bg-primary/10 text-primary border border-primary/20 hover:bg-primary/20 transition-colors whitespace-nowrap"
+              >
+                {clients.length > 0 && clients.every((c) => selectedIds.includes(c._id)) ? 'Deselect All' : 'Select All'}
+              </button>
+            )}
+            {selectMode && selectedIds.length > 0 && (
+              <button
+                onClick={handleDeleteSelected}
+                disabled={bulkDeleting}
+                className="text-xs px-3 py-1.5 rounded-lg bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20 transition-colors disabled:opacity-50 inline-flex items-center gap-1.5 whitespace-nowrap"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Delete ({selectedIds.length})
+              </button>
+            )}
+            {clients.length > 0 && (
+              <button
+                onClick={toggleSelectMode}
+                className="text-xs px-3 py-1.5 rounded-lg bg-secondary/50 text-muted-foreground border border-border hover:bg-secondary transition-colors whitespace-nowrap"
+              >
+                {selectMode ? 'Cancel' : 'Select'}
+              </button>
+            )}
+            {clients.length > 0 && (
+              <button
+                onClick={handleDeleteAllInSession}
+                disabled={bulkDeleting}
+                className="text-xs px-3 py-1.5 rounded-lg bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20 transition-colors disabled:opacity-50 inline-flex items-center gap-1.5 whitespace-nowrap"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Delete All
+              </button>
+            )}
+          </div>
         </div>
 
         <GlassCard className="overflow-hidden">
@@ -351,6 +549,7 @@ ${audit.recommendations.map((rec, i) => `${i+1}. ${rec}`).join('\n')}
               <table className="w-full text-sm">
                 <thead className="bg-white/5">
                   <tr>
+                    {selectMode && <th className="px-2 py-3 w-8"></th>}
                     {[
                       "Business",
                       "Location",
@@ -362,6 +561,7 @@ ${audit.recommendations.map((rec, i) => `${i+1}. ${rec}`).join('\n')}
                     ].map(h => (
                       <th key={h} className="px-4 py-3 text-left text-xs text-muted-foreground font-medium whitespace-nowrap">{h}</th>
                     ))}
+                    <th className="px-4 py-3 text-right text-xs text-muted-foreground font-medium whitespace-nowrap">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -371,6 +571,7 @@ ${audit.recommendations.map((rec, i) => `${i+1}. ${rec}`).join('\n')}
                         (client.audit.speed + client.audit.seo + client.audit.mobile + client.audit.security
                       ) / 4)
                       : client.score || 0;
+                    const isSelected = selectedIds.includes(client._id);
 
                     return (
                       <motion.tr
@@ -378,9 +579,19 @@ ${audit.recommendations.map((rec, i) => `${i+1}. ${rec}`).join('\n')}
                         initial={{ opacity: 0, x: -10 }}
                         animate={{ opacity: 1, x: 0 }}
                         transition={{ delay: i * 0.04 }}
-                        onClick={() => checkAndSetAudit(client)}
-                        className="border-t border-border hover:bg-secondary/50 transition-colors cursor-pointer"
+                        onClick={() => (selectMode ? toggleSelect(client._id) : checkAndSetAudit(client))}
+                        className={`border-t border-border hover:bg-secondary/50 transition-colors cursor-pointer ${isSelected ? 'bg-primary/5' : ''}`}
                       >
+                        {selectMode && (
+                          <td className="px-2 py-3" onClick={(e) => e.stopPropagation()}>
+                            <input
+                              type="checkbox"
+                              checked={isSelected}
+                              onChange={() => toggleSelect(client._id)}
+                              className="w-3.5 h-3.5 accent-primary"
+                            />
+                          </td>
+                        )}
                         <td className="px-4 py-3">
                           <div className="font-medium text-foreground max-w-[200px] truncate">{client.name}</div>
                           {client.phone && <div className="text-xs text-muted-foreground/70 mt-0.5">{client.phone}</div>}
@@ -411,6 +622,15 @@ ${audit.recommendations.map((rec, i) => `${i+1}. ${rec}`).join('\n')}
                             ? <CheckCircle className="w-4 h-4 text-green-600 dark:text-green-400 mx-auto" />
                             : <span className="text-muted-foreground/50 text-xs">Not audited</span>}
                         </td>
+                        <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
+                          <button
+                            onClick={() => handleDeleteLead(client)}
+                            title="Delete this business"
+                            className="text-xs px-3 py-1.5 rounded-lg bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20 transition-colors inline-flex items-center gap-1.5"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" /> Delete
+                          </button>
+                        </td>
                       </motion.tr>
                     );
                   })}
@@ -436,28 +656,66 @@ ${audit.recommendations.map((rec, i) => `${i+1}. ${rec}`).join('\n')}
             {totalLeads} businesses across {totalSessions} sessions
           </p>
         </div>
-        <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
-          <div className="relative flex-1 sm:w-72">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-            <input
-              type="text"
-              placeholder="Search businesses, country, city..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-input-background border border-border rounded-xl pl-10 pr-4 py-2 text-sm text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary/50 transition-colors"
-            />
-            {searchQuery && (
-              <button
-                onClick={() => setSearchQuery("")}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            )}
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
+            <div className="relative flex-1 sm:w-72">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+              <input
+                type="text"
+                placeholder="Search businesses, country, city..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full bg-input-background border border-border rounded-xl pl-10 pr-4 py-2 text-sm text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary/50 transition-colors"
+              />
+              {searchQuery && (
+                <button
+                  onClick={() => setSearchQuery("")}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+            <GlowButton variant="secondary" onClick={loadGroupedLeads}>
+              <RefreshCw className="w-4 h-4" /> Refresh
+            </GlowButton>
           </div>
-          <GlowButton variant="secondary" onClick={loadGroupedLeads}>
-            <RefreshCw className="w-4 h-4" /> Refresh
-          </GlowButton>
+          {allVisibleSessions.length > 0 && (
+            <div className="flex flex-wrap gap-3 items-center justify-end">
+              {folderSelectMode && (
+                <button
+                  onClick={toggleSelectAllFolders}
+                  className="text-xs px-3 py-1.5 rounded-lg bg-primary/10 text-primary border border-primary/20 hover:bg-primary/20 transition-colors whitespace-nowrap"
+                >
+                  {allVisibleSessions.every((s) => folderSelectedKeys.includes(s.key)) ? 'Deselect All' : 'Select All'}
+                </button>
+              )}
+              {folderSelectMode && folderSelectedKeys.length > 0 && (
+                <button
+                  onClick={handleDeleteSelectedFolders}
+                  disabled={bulkDeleting}
+                  className="text-xs px-3 py-1.5 rounded-lg bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20 transition-colors disabled:opacity-50 inline-flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Delete ({folderSelectedKeys.length})
+                </button>
+              )}
+              <button
+                onClick={toggleFolderSelectMode}
+                className="text-xs px-3 py-1.5 rounded-lg bg-secondary/50 text-muted-foreground border border-border hover:bg-secondary transition-colors whitespace-nowrap"
+              >
+                {folderSelectMode ? 'Cancel' : 'Select'}
+              </button>
+              <button
+                onClick={handleDeleteAllFolders}
+                disabled={bulkDeleting}
+                className="text-xs px-3 py-1.5 rounded-lg bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20 transition-colors disabled:opacity-50 inline-flex items-center gap-1.5 whitespace-nowrap"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Delete All
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
@@ -496,6 +754,8 @@ ${audit.recommendations.map((rec, i) => `${i+1}. ${rec}`).join('\n')}
                     const audited = clients.filter(c => c.hasAudit).length;
                     const hotCount = clients.filter(c => (c.score || 0) >= 80).length;
                     const isNew = isNewAuditSession(session.scrapeDate);
+                    const folderKey = `${dateKey}::${sessionIndex}`;
+                    const isFolderSelected = folderSelectedKeys.includes(folderKey);
 
                     return (
                       <motion.div
@@ -505,12 +765,25 @@ ${audit.recommendations.map((rec, i) => `${i+1}. ${rec}`).join('\n')}
                         transition={{ delay: (dateIndex * 0.05) + (sessionIndex * 0.03) }}
                       >
                         <GlassCard
-                          className="p-6 cursor-pointer hover:bg-secondary/50 transition-all group relative"
+                          className={`p-6 cursor-pointer hover:bg-secondary/50 transition-all group relative ${isFolderSelected ? 'ring-2 ring-primary' : ''}`}
                           onClick={() => {
+                            if (folderSelectMode) {
+                              toggleFolderSelect(folderKey);
+                              return;
+                            }
                             setSelectedDate(dateKey);
                             setSelectedSession(session);
                           }}
                         >
+                          {folderSelectMode && (
+                            <input
+                              type="checkbox"
+                              checked={isFolderSelected}
+                              onChange={() => toggleFolderSelect(folderKey)}
+                              onClick={(e) => e.stopPropagation()}
+                              className="absolute top-3 left-3 w-4 h-4 accent-primary z-10"
+                            />
+                          )}
                           {isNew && (
                             <span className="absolute top-3 right-3 text-xs px-2 py-0.5 rounded-full bg-green-500/20 text-green-700 dark:text-green-400 border border-green-500/30">
                               NEW
@@ -546,6 +819,14 @@ ${audit.recommendations.map((rec, i) => `${i+1}. ${rec}`).join('\n')}
                             <span className="text-xs px-1.5 py-0.5 rounded bg-gray-500/10 text-gray-700 dark:text-gray-400 border border-gray-500/20">
                               {clients.length} {clients.length === 1 ? 'business' : 'businesses'}
                             </span>
+                            <button
+                              onClick={(e) => { e.stopPropagation(); handleDeleteSession(session); }}
+                              disabled={bulkDeleting}
+                              title="Delete this session"
+                              className="ml-auto text-xs px-3 py-1.5 rounded-lg bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20 transition-colors opacity-0 group-hover:opacity-100 disabled:opacity-50 inline-flex items-center gap-1.5"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" /> Delete
+                            </button>
                           </div>
                         </GlassCard>
                       </motion.div>

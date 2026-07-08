@@ -67,6 +67,7 @@ exports.getClients = async (req, res) => {
 
       // Create a session object (no need for the whole scrapeHistory document)
       const session = {
+        scrapeHistoryId: history._id,
         country: normalizeCountry(history.country),
         city: normalizeCountry(history.city),
         category: history.keyword || 'Other',

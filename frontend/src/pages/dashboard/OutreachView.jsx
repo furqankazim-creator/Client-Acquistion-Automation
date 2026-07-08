@@ -33,18 +33,18 @@ function EmailDetailModal({ email, onClose, onReply, onDelete, onDeleteAll, dele
             <button
               onClick={() => onDelete(email)}
               title="Delete this email"
-              className="text-muted-foreground hover:text-red-500 transition-colors"
+              className="text-xs px-3 py-1.5 rounded-lg bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20 transition-colors inline-flex items-center gap-1.5 whitespace-nowrap"
             >
-              <Trash2 className="w-4 h-4" />
+              <Trash2 className="w-3.5 h-3.5" /> Delete
             </button>
             {onDeleteAll && (
               <button
                 onClick={onDeleteAll}
                 disabled={deleting}
                 title="Delete all emails in this conversation"
-                className="text-xs font-medium text-red-500/80 hover:text-red-500 transition-colors disabled:opacity-50 whitespace-nowrap"
+                className="text-xs px-3 py-1.5 rounded-lg bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20 transition-colors disabled:opacity-50 inline-flex items-center gap-1.5 whitespace-nowrap"
               >
-                Delete all
+                <Trash2 className="w-3.5 h-3.5" /> Delete all
               </button>
             )}
             <button onClick={onClose} className="text-muted-foreground hover:text-foreground transition-colors">
@@ -474,38 +474,42 @@ export default function OutreachView() {
           <h1 className="text-xl font-bold text-foreground" style={{ fontFamily: 'Orbitron, sans-serif' }}>
             Conversation with {selectedConversationLead.name}
           </h1>
-          <div className="flex items-center gap-2 ml-auto">
+          <div className="flex items-center gap-2 ml-auto flex-wrap">
             {selectMode && (
-              <GlowButton variant="ghost" onClick={toggleSelectAllInConversation} className="flex items-center gap-2">
+              <button
+                onClick={toggleSelectAllInConversation}
+                className="text-xs px-3 py-1.5 rounded-lg bg-primary/10 text-primary border border-primary/20 hover:bg-primary/20 transition-colors whitespace-nowrap"
+              >
                 {conversation.length > 0 && conversation.every((e) => selectedIds.includes(e._id)) ? 'Deselect All' : 'Select All'}
-              </GlowButton>
+              </button>
             )}
             {selectMode && selectedIds.length > 0 && (
-              <GlowButton
-                variant="secondary"
+              <button
                 onClick={() => handleBulkDelete(selectedIds, { onSuccess: () => setSelectMode(false) })}
                 disabled={bulkDeleting}
-                className="flex items-center gap-2 text-red-500"
+                className="text-xs px-3 py-1.5 rounded-lg bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20 transition-colors disabled:opacity-50 inline-flex items-center gap-1.5 whitespace-nowrap"
               >
-                <Trash2 className="w-4 h-4" />
+                <Trash2 className="w-3.5 h-3.5" />
                 Delete ({selectedIds.length})
-              </GlowButton>
+              </button>
             )}
             {conversation.length > 0 && (
-              <GlowButton variant="ghost" onClick={toggleSelectMode} className="flex items-center gap-2">
+              <button
+                onClick={toggleSelectMode}
+                className="text-xs px-3 py-1.5 rounded-lg bg-secondary/50 text-muted-foreground border border-border hover:bg-secondary transition-colors whitespace-nowrap"
+              >
                 {selectMode ? 'Cancel' : 'Select'}
-              </GlowButton>
+              </button>
             )}
             {conversation.length > 0 && (
-              <GlowButton
-                variant="ghost"
+              <button
                 onClick={handleDeleteAllInConversation}
                 disabled={bulkDeleting}
-                className="flex items-center gap-2 text-red-500"
+                className="text-xs px-3 py-1.5 rounded-lg bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20 transition-colors disabled:opacity-50 inline-flex items-center gap-1.5 whitespace-nowrap"
               >
-                <Trash2 className="w-4 h-4" />
+                <Trash2 className="w-3.5 h-3.5" />
                 Delete All
-              </GlowButton>
+              </button>
             )}
             <GlowButton variant="ghost" onClick={handleSyncInbox} disabled={syncing} className="flex items-center gap-2">
               <RefreshCw className={cn("w-4 h-4", syncing && "animate-spin")} />
@@ -566,9 +570,9 @@ export default function OutreachView() {
                             <button
                               onClick={(e) => { e.stopPropagation(); handleDeleteEmail(email); }}
                               title="Delete email"
-                              className="text-muted-foreground hover:text-red-500 transition-colors"
+                              className="text-xs px-3 py-1.5 rounded-lg bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20 transition-colors inline-flex items-center gap-1.5"
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
+                              <Trash2 className="w-3.5 h-3.5" /> Delete
                             </button>
                           </div>
                         </div>
@@ -721,11 +725,11 @@ export default function OutreachView() {
                   <Users className="w-4 h-4 text-primary" />
                   Leads
                 </h3>
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3 flex-wrap">
                   {leadSelectMode && (
                     <button
                       onClick={toggleSelectAllLeads}
-                      className="text-xs text-primary hover:text-primary/80"
+                      className="text-xs px-3 py-1.5 rounded-lg bg-primary/10 text-primary border border-primary/20 hover:bg-primary/20 transition-colors whitespace-nowrap"
                     >
                       {filteredLeads.length > 0 && filteredLeads.every((l) => leadSelectedIds.includes(l._id))
                         ? 'Deselect All'
@@ -736,7 +740,7 @@ export default function OutreachView() {
                     <button
                       onClick={handleDeleteSelectedLeads}
                       disabled={leadBulkDeleting}
-                      className="text-xs text-red-500 hover:text-red-400 flex items-center gap-1 disabled:opacity-50"
+                      className="text-xs px-3 py-1.5 rounded-lg bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20 transition-colors disabled:opacity-50 inline-flex items-center gap-1.5 whitespace-nowrap"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                       Delete ({leadSelectedIds.length})
@@ -745,7 +749,7 @@ export default function OutreachView() {
                   {filteredLeads.length > 0 && (
                     <button
                       onClick={toggleLeadSelectMode}
-                      className="text-xs text-primary hover:text-primary/80"
+                      className="text-xs px-3 py-1.5 rounded-lg bg-secondary/50 text-muted-foreground border border-border hover:bg-secondary transition-colors whitespace-nowrap"
                     >
                       {leadSelectMode ? 'Cancel' : 'Select'}
                     </button>
@@ -754,7 +758,7 @@ export default function OutreachView() {
                     <button
                       onClick={handleDeleteAllLeads}
                       disabled={leadBulkDeleting}
-                      className="text-xs text-red-500 hover:text-red-400 flex items-center gap-1 disabled:opacity-50"
+                      className="text-xs px-3 py-1.5 rounded-lg bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20 transition-colors disabled:opacity-50 inline-flex items-center gap-1.5 whitespace-nowrap"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                       Delete All
@@ -817,9 +821,9 @@ export default function OutreachView() {
                           <button
                             onClick={(e) => { e.stopPropagation(); handleDeleteLead(lead); }}
                             title="Delete this lead"
-                            className="text-muted-foreground hover:text-red-500 transition-colors"
+                            className="text-xs px-3 py-1.5 rounded-lg bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20 transition-colors inline-flex items-center gap-1.5"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <Trash2 className="w-3.5 h-3.5" /> Delete
                           </button>
                         </div>
                       </div>
@@ -972,20 +976,46 @@ export default function OutreachView() {
         </div>
       ) : (
         // Receive tab - conversation list
-        <div className="grid lg:grid-cols-3 gap-6">
+        <div className="grid lg:grid-cols-5 gap-6">
           {/* Conversation list */}
-          <div className="lg:col-span-1 space-y-4">
+          <div className="lg:col-span-2 space-y-4">
             <GlassCard className="p-5">
-              <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
+              <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
                 <h3 className="font-semibold text-foreground flex items-center gap-2">
                   <Inbox className="w-4 h-4 text-primary" />
                   Conversations
                 </h3>
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3 flex-wrap justify-end">
+                  <button
+                    onClick={handleSyncInbox}
+                    disabled={syncing}
+                    className="text-xs text-primary hover:text-primary/80 flex items-center gap-1 disabled:opacity-50 shrink-0"
+                  >
+                    <RefreshCw className={cn("w-3.5 h-3.5", syncing && "animate-spin")} />
+                    Sync
+                  </button>
+                  {conversations.length > 0 && (
+                    <button
+                      onClick={toggleInboxSelectMode}
+                      className="text-xs px-3 py-1.5 rounded-lg bg-secondary/50 text-muted-foreground border border-border hover:bg-secondary transition-colors whitespace-nowrap"
+                    >
+                      {inboxSelectMode ? 'Cancel' : 'Select'}
+                    </button>
+                  )}
+                  {conversations.length > 0 && (
+                    <button
+                      onClick={handleDeleteAllConversations}
+                      disabled={bulkDeleting}
+                      className="text-xs px-3 py-1.5 rounded-lg bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20 transition-colors disabled:opacity-50 inline-flex items-center gap-1.5 whitespace-nowrap"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      Delete All
+                    </button>
+                  )}
                   {inboxSelectMode && (
                     <button
                       onClick={toggleSelectAllInbox}
-                      className="text-xs text-primary hover:text-primary/80"
+                      className="text-xs px-3 py-1.5 rounded-lg bg-primary/10 text-primary border border-primary/20 hover:bg-primary/20 transition-colors whitespace-nowrap"
                     >
                       {filteredConversations.length > 0 && filteredConversations.every((c) => inboxSelectedLeadIds.includes(c.lead._id))
                         ? 'Deselect All'
@@ -996,38 +1026,12 @@ export default function OutreachView() {
                     <button
                       onClick={handleDeleteSelectedConversations}
                       disabled={bulkDeleting}
-                      className="text-xs text-red-500 hover:text-red-400 flex items-center gap-1 disabled:opacity-50"
+                      className="text-xs px-3 py-1.5 rounded-lg bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20 transition-colors disabled:opacity-50 inline-flex items-center gap-1.5 whitespace-nowrap"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                       Delete ({inboxSelectedLeadIds.length})
                     </button>
                   )}
-                  {conversations.length > 0 && (
-                    <button
-                      onClick={toggleInboxSelectMode}
-                      className="text-xs text-primary hover:text-primary/80"
-                    >
-                      {inboxSelectMode ? 'Cancel' : 'Select'}
-                    </button>
-                  )}
-                  {conversations.length > 0 && (
-                    <button
-                      onClick={handleDeleteAllConversations}
-                      disabled={bulkDeleting}
-                      className="text-xs text-red-500 hover:text-red-400 flex items-center gap-1 disabled:opacity-50"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      Delete All
-                    </button>
-                  )}
-                  <button
-                    onClick={handleSyncInbox}
-                    disabled={syncing}
-                    className="text-xs text-primary hover:text-primary/80 flex items-center gap-1 disabled:opacity-50"
-                  >
-                    <RefreshCw className={cn("w-3.5 h-3.5", syncing && "animate-spin")} />
-                    Sync
-                  </button>
                 </div>
               </div>
               <div className="relative mb-3">
@@ -1039,7 +1043,7 @@ export default function OutreachView() {
                   className="w-full bg-input-background border border-border rounded-xl pl-9 pr-3 py-2 text-sm text-foreground outline-none focus:border-primary/50 placeholder:text-muted-foreground"
                 />
               </div>
-              <div className="space-y-2 max-h-[600px] overflow-y-auto pr-1">
+              <div className="space-y-2 max-h-[520px] overflow-y-auto pr-1">
                 {conversations.length === 0 ? (
                   <div className="text-sm text-muted-foreground text-center py-6">No conversations yet. Send an email first!</div>
                 ) : filteredConversations.length === 0 ? (
@@ -1082,9 +1086,9 @@ export default function OutreachView() {
                             <button
                               onClick={(e) => { e.stopPropagation(); handleDeleteConversation(conv); }}
                               title="Delete this conversation"
-                              className="text-muted-foreground hover:text-red-500 transition-colors"
+                              className="text-xs px-3 py-1.5 rounded-lg bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20 transition-colors inline-flex items-center gap-1.5"
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
+                              <Trash2 className="w-3.5 h-3.5" /> Delete
                             </button>
                           </div>
                         </div>
@@ -1106,7 +1110,7 @@ export default function OutreachView() {
           </div>
 
           {/* Placeholder for conversation */}
-          <div className="lg:col-span-2">
+          <div className="lg:col-span-3">
             <GlassCard className="p-12 flex flex-col items-center justify-center text-center h-full">
               <Mail className="w-12 h-12 text-primary/50 mb-4" />
               <h3 className="text-lg font-semibold text-foreground mb-2">Select a conversation</h3>

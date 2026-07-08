@@ -107,6 +107,13 @@ export const scraperAPI = {
   clearSavedLeads: () => apiRequest('/scraper/clear', {
     method: 'DELETE',
   }),
+  deleteSession: (id) => apiRequest(`/scraper/sessions/${id}`, {
+    method: 'DELETE',
+  }),
+  deleteSessions: (ids) => apiRequest('/scraper/sessions/bulk', {
+    method: 'DELETE',
+    body: JSON.stringify({ ids }),
+  }),
 };
 
 // CRM API

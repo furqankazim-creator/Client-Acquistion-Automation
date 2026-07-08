@@ -1,8 +1,9 @@
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
+import { toast } from "sonner";
 import {
   Search, CheckCircle, Globe, Calendar, Clock, Mail, MessageCircle,
-  X, MapPin, Phone, Building2, Star, ChevronDown, Loader2,
+  X, MapPin, Phone, Building2, Star, ChevronDown, Loader2, Trash2,
   RefreshCw, Send, Sparkles, ExternalLink, Activity,
 } from "lucide-react";
 import { cn, GlowButton, GlassCard, ScoreBadge } from "../../utils/helpers";
@@ -302,6 +303,11 @@ export default function LeadsView({ setView }) {
   const [selectedLead, setSelectedLead] = useState(null);
   const [minScore, setMinScore] = useState(0);
 
+  // Select-multiple / delete-all state for the leads table
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+
   const filteredLeads = allLeads
     .filter(l => {
       if (filter === 'Pending') return !l.hasAudit || l.score === 0;
@@ -344,6 +350,54 @@ export default function LeadsView({ setView }) {
     setFinding(false);
   };
 
+  const toggleSelectMode = () => {
+    setSelectMode((v) => !v);
+    setSelectedIds([]);
+  };
+
+  const toggleSelect = (id) => {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const toggleSelectAll = () => {
+    const allSelected = leads.length > 0 && leads.every((l) => selectedIds.includes(l._id));
+    setSelectedIds(allSelected ? [] : leads.map((l) => l._id));
+  };
+
+  const handleDeleteLead = async (lead) => {
+    if (!window.confirm(`Delete lead "${lead.name}"? This removes it permanently, including from CRM and Audit.`)) return;
+    try {
+      await leadsAPI.deleteLead(lead._id);
+      toast.success('Lead deleted');
+      setAllLeads((prev) => prev.filter((l) => l._id !== lead._id));
+      setSelectedLead((prev) => (prev && prev._id === lead._id ? null : prev));
+      setSelectedIds((prev) => prev.filter((id) => id !== lead._id));
+    } catch (err) {
+      toast.error(err.message || 'Failed to delete lead');
+    }
+  };
+
+  const handleBulkDeleteLeads = async (ids) => {
+    if (!ids.length) return;
+    if (!window.confirm(`Delete ${ids.length} lead${ids.length > 1 ? 's' : ''}? This removes them permanently, including from CRM and Audit.`)) return;
+    setBulkDeleting(true);
+    try {
+      await leadsAPI.deleteLeads(ids);
+      toast.success(`${ids.length} lead${ids.length > 1 ? 's' : ''} deleted`);
+      setAllLeads((prev) => prev.filter((l) => !ids.includes(l._id)));
+      setSelectedLead((prev) => (prev && ids.includes(prev._id) ? null : prev));
+      setSelectedIds([]);
+      setSelectMode(false);
+    } catch (err) {
+      toast.error(err.message || 'Failed to delete leads');
+    } finally {
+      setBulkDeleting(false);
+    }
+  };
+
+  const handleDeleteSelected = () => handleBulkDeleteLeads(selectedIds);
+  const handleDeleteAllLeads = () => handleBulkDeleteLeads(leads.map((l) => l._id));
+
   const handleLeadUpdate = (updated) => {
     setAllLeads(prev => prev.map(l => l._id === updated._id ? { ...l, ...updated } : l));
     setSelectedLead(prev => prev ? { ...prev, ...updated } : prev);
@@ -361,10 +415,48 @@ export default function LeadsView({ setView }) {
           <h1 className="text-xl font-bold text-foreground" style={{ fontFamily: 'Orbitron, sans-serif' }}>Leads</h1>
           <p className="text-sm text-muted-foreground mt-0.5">{allLeads.length} total · {filteredLeads.length} shown</p>
         </div>
-        <GlowButton onClick={handleFind} disabled={finding}>
-          {finding ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
-          {finding ? 'Loading…' : 'Find New Leads'}
-        </GlowButton>
+        <div className="flex items-center gap-2 flex-wrap">
+          {selectMode && (
+            <button
+              onClick={toggleSelectAll}
+              className="text-xs px-3 py-1.5 rounded-lg bg-primary/10 text-primary border border-primary/20 hover:bg-primary/20 transition-colors whitespace-nowrap"
+            >
+              {leads.length > 0 && leads.every((l) => selectedIds.includes(l._id)) ? 'Deselect All' : 'Select All'}
+            </button>
+          )}
+          {selectMode && selectedIds.length > 0 && (
+            <button
+              onClick={handleDeleteSelected}
+              disabled={bulkDeleting}
+              className="text-xs px-3 py-1.5 rounded-lg bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20 transition-colors disabled:opacity-50 inline-flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              Delete ({selectedIds.length})
+            </button>
+          )}
+          {leads.length > 0 && (
+            <button
+              onClick={toggleSelectMode}
+              className="text-xs px-3 py-1.5 rounded-lg bg-secondary/50 text-muted-foreground border border-border hover:bg-secondary transition-colors whitespace-nowrap"
+            >
+              {selectMode ? 'Cancel' : 'Select'}
+            </button>
+          )}
+          {leads.length > 0 && (
+            <button
+              onClick={handleDeleteAllLeads}
+              disabled={bulkDeleting}
+              className="text-xs px-3 py-1.5 rounded-lg bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20 transition-colors disabled:opacity-50 inline-flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              Delete All
+            </button>
+          )}
+          <GlowButton onClick={handleFind} disabled={finding}>
+            {finding ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
+            {finding ? 'Loading…' : 'Find New Leads'}
+          </GlowButton>
+        </div>
       </div>
 
       <AnimatePresence>
@@ -407,23 +499,38 @@ export default function LeadsView({ setView }) {
           <table className="w-full text-sm">
             <thead className="bg-secondary/50">
               <tr>
+                {selectMode && <th className="px-2 py-3 w-8"></th>}
                 <th className="px-4 py-3 text-left text-xs text-muted-foreground font-medium">SCORE</th>
                 <th className="px-4 py-3 text-left text-xs text-muted-foreground font-medium">COMPANY</th>
                 <th className="px-4 py-3 text-left text-xs text-muted-foreground font-medium">STAGE</th>
                 <th className="px-4 py-3 text-left text-xs text-muted-foreground font-medium">SOURCE</th>
                 <th className="px-4 py-3 text-left text-xs text-muted-foreground font-medium">STATUS</th>
+                <th className="px-4 py-3 text-right text-xs text-muted-foreground font-medium">ACTIONS</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan={5} className="py-12 text-center text-muted-foreground text-sm"><Loader2 className="w-5 h-5 animate-spin mx-auto" /></td></tr>
+                <tr><td colSpan={selectMode ? 7 : 6} className="py-12 text-center text-muted-foreground text-sm"><Loader2 className="w-5 h-5 animate-spin mx-auto" /></td></tr>
               ) : leads.length === 0 ? (
-                <tr><td colSpan={5} className="py-12 text-center text-muted-foreground text-sm">No leads found</td></tr>
+                <tr><td colSpan={selectMode ? 7 : 6} className="py-12 text-center text-muted-foreground text-sm">No leads found</td></tr>
               ) : leads.map((lead, i) => (
                 <motion.tr key={lead._id} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }}
                   transition={{ delay: i * 0.03 }}
-                  onClick={() => setSelectedLead(lead)}
-                  className="border-t border-border hover:bg-secondary/50 transition-colors cursor-pointer">
+                  onClick={() => (selectMode ? toggleSelect(lead._id) : setSelectedLead(lead))}
+                  className={cn(
+                    'border-t border-border hover:bg-secondary/50 transition-colors cursor-pointer',
+                    selectedIds.includes(lead._id) && 'bg-primary/5'
+                  )}>
+                  {selectMode && (
+                    <td className="px-2 py-3" onClick={(e) => e.stopPropagation()}>
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.includes(lead._id)}
+                        onChange={() => toggleSelect(lead._id)}
+                        className="w-3.5 h-3.5 accent-primary"
+                      />
+                    </td>
+                  )}
                   <td className="px-4 py-3"><ScoreBadge score={lead.score} hasAudit={lead.hasAudit} /></td>
                   <td className="px-4 py-3">
                     <div className="font-medium text-foreground max-w-[200px] truncate">{lead.name}</div>
@@ -442,6 +549,15 @@ export default function LeadsView({ setView }) {
                       {lead.response && <span className="text-xs text-green-400">Replied</span>}
                       {!lead.followUpSent && !lead.meetingBooked && !lead.response && <span className="text-xs text-muted-foreground/50">—</span>}
                     </div>
+                  </td>
+                  <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
+                    <button
+                      onClick={() => handleDeleteLead(lead)}
+                      title="Delete this lead"
+                      className="text-xs px-3 py-1.5 rounded-lg bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20 transition-colors inline-flex items-center gap-1.5"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" /> Delete
+                    </button>
                   </td>
                 </motion.tr>
               ))}

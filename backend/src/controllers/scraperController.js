@@ -693,6 +693,7 @@ exports.getGroupedAudits = async (req, res) => {
       }
       // Create an audit session entry
       const session = {
+        scrapeHistoryId: history._id,
         country: normalizeCountryAudit(history.country),
         city: normalizeCountryAudit(history.city),
         category: history.keyword || 'Other',
@@ -852,6 +853,79 @@ exports.clearSavedLeads = async (req, res) => {
       status: 'error',
       message: 'Failed to clear leads: ' + error.message
     });
+  }
+};
+
+// @desc  Delete an entire scrape session/folder — removes the session shell
+//        (so it stops showing up as an empty folder in Audit/CRM) and cascades
+//        to any leads still matching that session's identity
+// @route DELETE /api/scraper/sessions/:id
+// @access Private
+exports.deleteScrapeSession = async (req, res) => {
+  try {
+    const history = await ScrapeHistory.findOne({ _id: req.params.id, user: req.user._id });
+    if (!history) {
+      return res.status(404).json({ status: 'error', message: 'Session not found' });
+    }
+
+    const leadResult = await Lead.deleteMany({
+      user: req.user._id,
+      country: history.country,
+      city: history.city,
+      keyword: history.keyword,
+      batchNumber: history.batchNumber,
+    });
+
+    await ScrapeHistory.deleteOne({ _id: history._id });
+
+    res.status(200).json({
+      status: 'success',
+      message: 'Session deleted',
+      data: { deletedLeads: leadResult.deletedCount }
+    });
+  } catch (error) {
+    console.error('Delete scrape session error:', error);
+    res.status(500).json({ status: 'error', message: 'Failed to delete session' });
+  }
+};
+
+// @desc  Delete multiple scrape sessions/folders at once (select-multiple or delete-all)
+// @route DELETE /api/scraper/sessions/bulk
+// @access Private
+exports.deleteScrapeSessions = async (req, res) => {
+  try {
+    const { ids } = req.body;
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return res.status(400).json({ status: 'error', message: 'ids array is required' });
+    }
+
+    const histories = await ScrapeHistory.find({ _id: { $in: ids }, user: req.user._id });
+    if (histories.length === 0) {
+      return res.status(404).json({ status: 'error', message: 'No matching sessions found' });
+    }
+
+    let deletedLeads = 0;
+    for (const history of histories) {
+      const leadResult = await Lead.deleteMany({
+        user: req.user._id,
+        country: history.country,
+        city: history.city,
+        keyword: history.keyword,
+        batchNumber: history.batchNumber,
+      });
+      deletedLeads += leadResult.deletedCount;
+    }
+
+    await ScrapeHistory.deleteMany({ _id: { $in: histories.map(h => h._id) } });
+
+    res.status(200).json({
+      status: 'success',
+      message: `${histories.length} session${histories.length > 1 ? 's' : ''} deleted`,
+      data: { deletedSessions: histories.length, deletedLeads }
+    });
+  } catch (error) {
+    console.error('Bulk delete scrape sessions error:', error);
+    res.status(500).json({ status: 'error', message: 'Failed to delete sessions' });
   }
 };
 

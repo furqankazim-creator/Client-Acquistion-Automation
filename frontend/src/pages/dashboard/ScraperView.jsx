@@ -1,8 +1,9 @@
 import { useState, useEffect, useRef } from "react";
-import { Search, Filter, Download, CheckCircle, Globe, MapPin, Phone, Mail, Check, Link2, X, ChevronDown, ChevronUp } from "lucide-react";
+import { toast } from "sonner";
+import { Search, Filter, Download, CheckCircle, Globe, MapPin, Phone, Mail, Link2, X, ChevronDown, ChevronUp, Trash2 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { GlowButton, GlassCard } from "../../utils/helpers";
-import { scraperAPI, locationAPI } from "../../services/api";
+import { scraperAPI, locationAPI, leadsAPI } from "../../services/api";
 
 export default function ScraperView() {
   const [searchQuery, setSearchQuery] = useState("");
@@ -110,6 +111,11 @@ export default function ScraperView() {
   const [minRating, setMinRating] = useState(0);
   const [minReviews, setMinReviews] = useState(0);
 
+  // Select-multiple / delete-all state for the results table
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+
   // Visible results: first 20 or all
   const results = showAll ? filteredResults : filteredResults.slice(0, 20);
 
@@ -181,6 +187,71 @@ export default function ScraperView() {
     setFilteredResults([]);
     sessionStorage.removeItem('current_scrape_session');
   };
+
+  // Remove deleted leads from the in-memory table + cached session so a
+  // refresh doesn't bring them back
+  const removeLeadsFromResults = (ids) => {
+    setAllResults(prev => prev.filter(l => !ids.includes(l._id)));
+    setFilteredResults(prev => prev.filter(l => !ids.includes(l._id)));
+    const savedSession = sessionStorage.getItem('current_scrape_session');
+    if (savedSession) {
+      try {
+        const session = JSON.parse(savedSession);
+        session.leads = (session.leads || []).filter(l => !ids.includes(l._id));
+        sessionStorage.setItem('current_scrape_session', JSON.stringify(session));
+      } catch (err) {
+        console.error('Failed to update cached session:', err);
+      }
+    }
+  };
+
+  const toggleSelectMode = () => {
+    setSelectMode(v => !v);
+    setSelectedIds([]);
+  };
+
+  const toggleSelect = (id) => {
+    setSelectedIds(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]));
+  };
+
+  const toggleSelectAll = () => {
+    const allSelected = results.length > 0 && results.every(l => selectedIds.includes(l._id));
+    setSelectedIds(allSelected ? [] : results.map(l => l._id));
+  };
+
+  const handleDeleteLead = async (lead) => {
+    if (!lead._id) return;
+    if (!window.confirm(`Delete "${lead.name}"? This removes it permanently, including from Leads, CRM, and Audit.`)) return;
+    try {
+      await leadsAPI.deleteLead(lead._id);
+      toast.success('Lead deleted');
+      removeLeadsFromResults([lead._id]);
+      setSelectedIds(prev => prev.filter(id => id !== lead._id));
+    } catch (err) {
+      toast.error(err.message || 'Failed to delete lead');
+    }
+  };
+
+  const handleBulkDeleteLeads = async (ids) => {
+    const validIds = ids.filter(Boolean);
+    if (!validIds.length) return;
+    if (!window.confirm(`Delete ${validIds.length} lead${validIds.length > 1 ? 's' : ''}? This removes them permanently, including from Leads, CRM, and Audit.`)) return;
+    setBulkDeleting(true);
+    try {
+      await leadsAPI.deleteLeads(validIds);
+      toast.success(`${validIds.length} lead${validIds.length > 1 ? 's' : ''} deleted`);
+      removeLeadsFromResults(validIds);
+      setSelectedIds([]);
+      setSelectMode(false);
+    } catch (err) {
+      toast.error(err.message || 'Failed to delete leads');
+    } finally {
+      setBulkDeleting(false);
+    }
+  };
+
+  const handleDeleteSelected = () => handleBulkDeleteLeads(selectedIds);
+  const handleDeleteAllResults = () => handleBulkDeleteLeads(results.map(l => l._id));
 
   // Load CURRENT scrape session from sessionStorage on mount
   useEffect(() => {
@@ -617,6 +688,42 @@ export default function ScraperView() {
             <X className="w-3.5 h-3.5 mr-1.5" />
             Clear Table
           </GlowButton>
+          {selectMode && (
+            <button
+              onClick={toggleSelectAll}
+              className="text-xs px-3 py-1.5 rounded-lg bg-primary/10 text-primary border border-primary/20 hover:bg-primary/20 transition-colors whitespace-nowrap"
+            >
+              {results.length > 0 && results.every(l => selectedIds.includes(l._id)) ? 'Deselect All' : 'Select All'}
+            </button>
+          )}
+          {selectMode && selectedIds.length > 0 && (
+            <button
+              onClick={handleDeleteSelected}
+              disabled={bulkDeleting}
+              className="text-xs px-3 py-1.5 rounded-lg bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20 transition-colors disabled:opacity-50 inline-flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              Delete ({selectedIds.length})
+            </button>
+          )}
+          {results.length > 0 && (
+            <button
+              onClick={toggleSelectMode}
+              className="text-xs px-3 py-1.5 rounded-lg bg-secondary/50 text-muted-foreground border border-border hover:bg-secondary transition-colors whitespace-nowrap"
+            >
+              {selectMode ? 'Cancel' : 'Select'}
+            </button>
+          )}
+          {results.length > 0 && (
+            <button
+              onClick={handleDeleteAllResults}
+              disabled={bulkDeleting}
+              className="text-xs px-3 py-1.5 rounded-lg bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20 transition-colors disabled:opacity-50 inline-flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              Delete All
+            </button>
+          )}
         </div>
 
         {/* Filter Modal */}
@@ -691,6 +798,7 @@ export default function ScraperView() {
           <table className="w-full text-sm table-fixed">
             <thead>
               <tr className="border-b border-border bg-secondary/30">
+                {selectMode && <th className="px-2 py-3 w-8"></th>}
                 <th className="px-4 py-3 text-left text-xs text-muted-foreground font-medium w-1/3">Business Name</th>
                 <th className="px-4 py-3 text-left text-xs text-muted-foreground font-medium w-1/6">Type</th>
                 <th className="px-4 py-3 text-left text-xs text-muted-foreground font-medium w-1/6">Location</th>
@@ -702,14 +810,27 @@ export default function ScraperView() {
             </thead>
             <tbody>
               {results.length > 0 ? (
-                results.map((lead, i) => (
+                results.map((lead, i) => {
+                  const isSelected = selectedIds.includes(lead._id);
+                  return (
                   <motion.tr
                     key={lead._id || lead.id || `lead-${i}`}
                     initial={{ opacity: 0, x: -20 }}
                     animate={{ opacity: 1, x: 0 }}
                     transition={{ delay: i * 0.05 }}
-                    className="border-b border-border hover:bg-secondary/50 transition-colors group"
+                    onClick={() => selectMode && toggleSelect(lead._id)}
+                    className={`border-b border-border hover:bg-secondary/50 transition-colors group ${selectMode ? 'cursor-pointer' : ''} ${isSelected ? 'bg-primary/5' : ''}`}
                   >
+                    {selectMode && (
+                      <td className="px-2 py-3 align-top" onClick={(e) => e.stopPropagation()}>
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => toggleSelect(lead._id)}
+                          className="w-3.5 h-3.5 accent-primary"
+                        />
+                      </td>
+                    )}
                     <td className="px-4 py-3 font-semibold text-foreground align-top">
                       <div className="flex items-start gap-2">
                         <Globe className="w-3.5 h-3.5 text-primary flex-shrink-0 mt-0.5" />
@@ -739,21 +860,23 @@ export default function ScraperView() {
                     <td className="px-4 py-3">
                       <span className="text-yellow-700 dark:text-yellow-400 font-semibold">★ {lead.rating} ({lead.reviews})</span>
                     </td>
-                    <td className="px-4 py-3 text-right">
+                    <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
                       <div className="flex gap-2 justify-end">
-                        <button className="text-xs px-4 py-1.5 rounded-lg bg-primary/10 text-primary border border-primary/20 hover:bg-primary/20 transition-colors">
-                          View
+                        <button
+                          onClick={() => handleDeleteLead(lead)}
+                          title="Delete this lead"
+                          className="text-xs px-4 py-1.5 rounded-lg bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20 transition-colors flex items-center gap-1.5"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" /> Delete
                         </button>
-                        <span className="text-xs px-4 py-1.5 rounded-lg bg-green-500/10 text-green-700 dark:text-green-400 border border-green-500/20 flex items-center gap-1.5">
-                          <Check className="w-3.5 h-3.5" /> Auto-saved
-                        </span>
                       </div>
                     </td>
                   </motion.tr>
-                ))
+                  );
+                })
               ) : (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-muted-foreground text-sm">
+                  <td colSpan={selectMode ? 8 : 7} className="py-12 text-center text-muted-foreground text-sm">
                     No scraped leads yet. Enter a search query above and click "Start Scraping"!
                   </td>
                 </tr>

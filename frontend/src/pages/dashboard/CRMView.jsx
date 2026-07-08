@@ -1,13 +1,14 @@
 import { useState, useEffect, useMemo } from 'react';
 import { motion } from 'motion/react';
+import { toast } from 'sonner';
 import {
   Folder, FolderOpen, ArrowLeft, Globe, MapPin, Phone, Mail,
-  Building2, Users, Star, CheckCircle,
+  Building2, Users, Star, CheckCircle, Trash2,
   RefreshCw, TrendingUp, AlertTriangle, Lightbulb, ExternalLink,
   Building, Search, X, Clock
 } from 'lucide-react';
 import { GlassCard, GlowButton } from '../../utils/helpers';
-import { crmAPI } from '../../services/api';
+import { crmAPI, leadsAPI, scraperAPI } from '../../services/api';
 import LoadingScreen from '../../components/LoadingScreen';
 
 // ── Score badge ──────────────────────────────────────────────────────────────
@@ -69,12 +70,26 @@ export default function CRMView() {
   const [selectedSession, setSelectedSession] = useState(null); // { date, sessionIndex }
   const [selectedClient, setSelectedClient] = useState(null);
 
+  // Select-multiple / delete-all state for the session client table
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+
+  // Select-multiple / delete-all state for the folder grid (date-wise sessions)
+  const [folderSelectMode, setFolderSelectMode] = useState(false);
+  const [folderSelectedKeys, setFolderSelectedKeys] = useState([]);
+
+  const fetchGroupedClients = async () => {
+    const res = await crmAPI.getClients();
+    return res.data.dateGrouped || {};
+  };
+
   const fetchData = async () => {
     try {
       setLoading(true);
       setError(null);
-      const res = await crmAPI.getClients();
-      setDateGrouped(res.data.dateGrouped || {});
+      const grouped = await fetchGroupedClients();
+      setDateGrouped(grouped);
     } catch (err) {
       console.error('CRM fetch error:', err);
       setError(err.message || 'Failed to load CRM data');
@@ -85,6 +100,136 @@ export default function CRMView() {
   };
 
   useEffect(() => { fetchData(); }, []);
+
+  // Re-fetch after a delete and keep the currently open session in sync —
+  // sessions are grouped/derived, so we re-find them by identity, not index,
+  // since deleting leads can shift array positions.
+  const refreshAfterDelete = async (sessionIdentity) => {
+    try {
+      const grouped = await fetchGroupedClients();
+      setDateGrouped(grouped);
+      if (sessionIdentity) {
+        const bucket = grouped[sessionIdentity.date] || [];
+        const newIndex = bucket.findIndex((s) =>
+          s.country === sessionIdentity.country &&
+          s.city === sessionIdentity.city &&
+          s.category === sessionIdentity.category &&
+          s.batchNumber === sessionIdentity.batchNumber
+        );
+        setSelectedSession(newIndex >= 0 ? { date: sessionIdentity.date, sessionIndex: newIndex } : null);
+      }
+    } catch (err) {
+      console.error('Failed to refresh CRM after delete', err);
+    }
+  };
+
+  const toggleSelectMode = () => {
+    setSelectMode((v) => !v);
+    setSelectedIds([]);
+  };
+
+  const toggleSelect = (id) => {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const toggleSelectAll = (clients) => {
+    const allSelected = clients.length > 0 && clients.every((c) => selectedIds.includes(c._id));
+    setSelectedIds(allSelected ? [] : clients.map((c) => c._id));
+  };
+
+  const handleDeleteClient = async (client, sessionIdentity) => {
+    if (!window.confirm(`Delete "${client.name}"? This removes it permanently, including from Leads and Audit.`)) return;
+    try {
+      await leadsAPI.deleteLead(client._id);
+      toast.success('Lead deleted');
+      setSelectedIds((prev) => prev.filter((id) => id !== client._id));
+      await refreshAfterDelete(sessionIdentity);
+    } catch (err) {
+      toast.error(err.message || 'Failed to delete lead');
+    }
+  };
+
+  const handleBulkDeleteClients = async (ids, sessionIdentity) => {
+    if (!ids.length) return;
+    if (!window.confirm(`Delete ${ids.length} lead${ids.length > 1 ? 's' : ''}? This removes them permanently, including from Leads and Audit.`)) return;
+    setBulkDeleting(true);
+    try {
+      await leadsAPI.deleteLeads(ids);
+      toast.success(`${ids.length} lead${ids.length > 1 ? 's' : ''} deleted`);
+      setSelectedIds([]);
+      setSelectMode(false);
+      await refreshAfterDelete(sessionIdentity);
+    } catch (err) {
+      toast.error(err.message || 'Failed to delete leads');
+    } finally {
+      setBulkDeleting(false);
+    }
+  };
+
+  // Delete a whole folder from the grid — removes the session shell itself
+  // (via scrapeHistoryId) so it doesn't linger as an empty "0 clients"
+  // folder, and works even when the session has no clients yet.
+  const handleDeleteSession = async (session) => {
+    const count = (session.clients || []).length;
+    if (!window.confirm(`Delete this session${count > 0 ? ` and its ${count} client${count > 1 ? 's' : ''}` : ''}? This removes the whole folder permanently.`)) return;
+    setBulkDeleting(true);
+    try {
+      if (session.scrapeHistoryId) {
+        await scraperAPI.deleteSession(session.scrapeHistoryId);
+      } else if (count > 0) {
+        await leadsAPI.deleteLeads(session.clients.map((c) => c._id));
+      }
+      toast.success('Session deleted');
+      await fetchData();
+    } catch (err) {
+      toast.error(err.message || 'Failed to delete session');
+    } finally {
+      setBulkDeleting(false);
+    }
+  };
+
+  const toggleFolderSelectMode = () => {
+    setFolderSelectMode((v) => !v);
+    setFolderSelectedKeys([]);
+  };
+
+  const toggleFolderSelect = (key) => {
+    setFolderSelectedKeys((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
+  };
+
+  const toggleSelectAllFolders = () => {
+    const allKeys = allVisibleSessions.map((s) => s.key);
+    const allSelected = allKeys.length > 0 && allKeys.every((k) => folderSelectedKeys.includes(k));
+    setFolderSelectedKeys(allSelected ? [] : allKeys);
+  };
+
+  const handleDeleteFolders = async (keys) => {
+    if (!keys.length) return;
+    const targets = allVisibleSessions.filter((s) => keys.includes(s.key)).map((s) => s.session);
+    const count = targets.length;
+    if (!count) return;
+    if (!window.confirm(`Delete ${count} session${count > 1 ? 's' : ''}? This removes the whole folder(s) permanently, including any clients inside them.`)) return;
+    setBulkDeleting(true);
+    try {
+      const withHistory = targets.filter((s) => s.scrapeHistoryId).map((s) => s.scrapeHistoryId);
+      const withoutHistory = targets.filter((s) => !s.scrapeHistoryId && (s.clients || []).length > 0);
+      if (withHistory.length) await scraperAPI.deleteSessions(withHistory);
+      for (const s of withoutHistory) {
+        await leadsAPI.deleteLeads(s.clients.map((c) => c._id));
+      }
+      toast.success(`${count} session${count > 1 ? 's' : ''} deleted`);
+      setFolderSelectedKeys([]);
+      setFolderSelectMode(false);
+      await fetchData();
+    } catch (err) {
+      toast.error(err.message || 'Failed to delete sessions');
+    } finally {
+      setBulkDeleting(false);
+    }
+  };
+
+  const handleDeleteSelectedFolders = () => handleDeleteFolders(folderSelectedKeys);
+  const handleDeleteAllFolders = () => handleDeleteFolders(allVisibleSessions.map((s) => s.key));
 
   // Filter sessions based on search query
   const filteredDateGrouped = useMemo(() => {
@@ -119,8 +264,17 @@ export default function CRMView() {
 
   const dateKeys = Object.keys(filteredDateGrouped);
   const totalSessions = dateKeys.reduce((sum, date) => sum + filteredDateGrouped[date].length, 0);
-  const totalClients = dateKeys.reduce((sum, date) => 
+  const totalClients = dateKeys.reduce((sum, date) =>
     sum + filteredDateGrouped[date].reduce((s, session) => s + (session.clients?.length || 0), 0), 0
+  );
+
+  // Flat list of every visible folder (across all date groups) — used for the
+  // folder-grid select-all / delete-all controls
+  const allVisibleSessions = dateKeys.flatMap((dateKey) =>
+    filteredDateGrouped[dateKey].map((session, sessionIndex) => ({
+      key: `${dateKey}::${sessionIndex}`,
+      session,
+    }))
   );
 
   // ── Loading ────────────────────────────────────────────────────────────────
@@ -313,12 +467,19 @@ export default function CRMView() {
   if (selectedSession) {
     const session = filteredDateGrouped[selectedSession.date][selectedSession.sessionIndex];
     const clients = session.clients || [];
+    const sessionIdentity = {
+      date: selectedSession.date,
+      country: session.country,
+      city: session.city,
+      category: session.category,
+      batchNumber: session.batchNumber,
+    };
 
     return (
       <div className="p-6 space-y-6">
         {/* Breadcrumb */}
-        <div className="flex items-center gap-3">
-          <button onClick={() => setSelectedSession(null)}
+        <div className="flex items-center gap-3 flex-wrap">
+          <button onClick={() => { setSelectedSession(null); setSelectMode(false); setSelectedIds([]); }}
             className="flex items-center gap-1.5 text-muted-foreground hover:text-foreground transition-colors text-sm"
           >
             <ArrowLeft className="w-4 h-4" /> Back
@@ -332,6 +493,44 @@ export default function CRMView() {
           <span className="text-xs text-gray-600/70 bg-gray-500/10 px-2 py-0.5 rounded-full">
             {session.scrapeDate} {session.scrapeTime || ''}
           </span>
+          <div className="flex items-center gap-3 ml-auto flex-wrap">
+            {selectMode && (
+              <button
+                onClick={() => toggleSelectAll(clients)}
+                className="text-xs px-3 py-1.5 rounded-lg bg-primary/10 text-primary border border-primary/20 hover:bg-primary/20 transition-colors whitespace-nowrap"
+              >
+                {clients.length > 0 && clients.every((c) => selectedIds.includes(c._id)) ? 'Deselect All' : 'Select All'}
+              </button>
+            )}
+            {selectMode && selectedIds.length > 0 && (
+              <button
+                onClick={() => handleBulkDeleteClients(selectedIds, sessionIdentity)}
+                disabled={bulkDeleting}
+                className="text-xs px-3 py-1.5 rounded-lg bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20 transition-colors disabled:opacity-50 inline-flex items-center gap-1.5 whitespace-nowrap"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Delete ({selectedIds.length})
+              </button>
+            )}
+            {clients.length > 0 && (
+              <button
+                onClick={toggleSelectMode}
+                className="text-xs px-3 py-1.5 rounded-lg bg-secondary/50 text-muted-foreground border border-border hover:bg-secondary transition-colors whitespace-nowrap"
+              >
+                {selectMode ? 'Cancel' : 'Select'}
+              </button>
+            )}
+            {clients.length > 0 && (
+              <button
+                onClick={() => handleBulkDeleteClients(clients.map((c) => c._id), sessionIdentity)}
+                disabled={bulkDeleting}
+                className="text-xs px-3 py-1.5 rounded-lg bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20 transition-colors disabled:opacity-50 inline-flex items-center gap-1.5 whitespace-nowrap"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Delete All
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Table */}
@@ -349,9 +548,11 @@ export default function CRMView() {
               <table className="w-full text-sm">
                 <thead className="bg-white/5">
                   <tr>
+                    {selectMode && <th className="px-2 py-3 w-8"></th>}
                     {["Company", "Location", "Country", "Scraped", "Website", "Type", "Score", "Audit", "Follow-up", "Meeting"].map(h => (
                       <th key={h} className="px-4 py-3 text-left text-xs text-muted-foreground font-medium whitespace-nowrap">{h}</th>
                     ))}
+                    <th className="px-4 py-3 text-right text-xs text-muted-foreground font-medium whitespace-nowrap">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -359,15 +560,26 @@ export default function CRMView() {
                     const score = c.audit
                       ? Math.round((c.audit.speed + c.audit.seo + c.audit.mobile + c.audit.security) / 4)
                       : c.score || 0;
+                    const isSelected = selectedIds.includes(c._id);
                     return (
                       <motion.tr
                         key={c._id}
                         initial={{ opacity: 0, x: -10 }}
                         animate={{ opacity: 1, x: 0 }}
                         transition={{ delay: i * 0.04 }}
-                        onClick={() => setSelectedClient(c)}
-                        className="border-t border-border hover:bg-secondary/50 transition-colors cursor-pointer"
+                        onClick={() => (selectMode ? toggleSelect(c._id) : setSelectedClient(c))}
+                        className={`border-t border-border hover:bg-secondary/50 transition-colors cursor-pointer ${isSelected ? 'bg-primary/5' : ''}`}
                       >
+                        {selectMode && (
+                          <td className="px-2 py-3" onClick={(e) => e.stopPropagation()}>
+                            <input
+                              type="checkbox"
+                              checked={isSelected}
+                              onChange={() => toggleSelect(c._id)}
+                              className="w-3.5 h-3.5 accent-primary"
+                            />
+                          </td>
+                        )}
                         <td className="px-4 py-3">
                           <div className="font-medium text-foreground max-w-[200px] truncate">{c.name}</div>
                           {c.phone && <div className="text-xs text-muted-foreground/70 mt-0.5">{c.phone}</div>}
@@ -401,6 +613,15 @@ export default function CRMView() {
                             ? <CheckCircle className="w-4 h-4 text-cyan-600 dark:text-cyan-400 mx-auto" />
                             : <span className="text-muted-foreground/50 text-xs">—</span>}
                         </td>
+                        <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
+                          <button
+                            onClick={() => handleDeleteClient(c, sessionIdentity)}
+                            title="Delete this client"
+                            className="text-xs px-3 py-1.5 rounded-lg bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20 transition-colors inline-flex items-center gap-1.5"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" /> Delete
+                          </button>
+                        </td>
                       </motion.tr>
                     );
                   })}
@@ -426,29 +647,67 @@ export default function CRMView() {
             {totalClients} clients across {totalSessions} sessions
           </p>
         </div>
-        <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
-          {/* Search Bar */}
-          <div className="relative flex-1 sm:w-72">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-            <input
-              type="text"
-              placeholder="Search clients, country, city…"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-input-background border border-border rounded-xl pl-10 pr-4 py-2 text-sm text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary/50 transition-colors"
-            />
-            {searchQuery && (
-              <button 
-                onClick={() => setSearchQuery("")}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            )}
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
+            {/* Search Bar */}
+            <div className="relative flex-1 sm:w-72">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+              <input
+                type="text"
+                placeholder="Search clients, country, city…"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full bg-input-background border border-border rounded-xl pl-10 pr-4 py-2 text-sm text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary/50 transition-colors"
+              />
+              {searchQuery && (
+                <button
+                  onClick={() => setSearchQuery("")}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+            <GlowButton variant="secondary" onClick={fetchData}>
+              <RefreshCw className="w-4 h-4" /> Refresh
+            </GlowButton>
           </div>
-          <GlowButton variant="secondary" onClick={fetchData}>
-            <RefreshCw className="w-4 h-4" /> Refresh
-          </GlowButton>
+          {allVisibleSessions.length > 0 && (
+            <div className="flex flex-wrap gap-3 items-center justify-end">
+              {folderSelectMode && (
+                <button
+                  onClick={toggleSelectAllFolders}
+                  className="text-xs px-3 py-1.5 rounded-lg bg-primary/10 text-primary border border-primary/20 hover:bg-primary/20 transition-colors whitespace-nowrap"
+                >
+                  {allVisibleSessions.every((s) => folderSelectedKeys.includes(s.key)) ? 'Deselect All' : 'Select All'}
+                </button>
+              )}
+              {folderSelectMode && folderSelectedKeys.length > 0 && (
+                <button
+                  onClick={handleDeleteSelectedFolders}
+                  disabled={bulkDeleting}
+                  className="text-xs px-3 py-1.5 rounded-lg bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20 transition-colors disabled:opacity-50 inline-flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Delete ({folderSelectedKeys.length})
+                </button>
+              )}
+              <button
+                onClick={toggleFolderSelectMode}
+                className="text-xs px-3 py-1.5 rounded-lg bg-secondary/50 text-muted-foreground border border-border hover:bg-secondary transition-colors whitespace-nowrap"
+              >
+                {folderSelectMode ? 'Cancel' : 'Select'}
+              </button>
+              <button
+                onClick={handleDeleteAllFolders}
+                disabled={bulkDeleting}
+                className="text-xs px-3 py-1.5 rounded-lg bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20 transition-colors disabled:opacity-50 inline-flex items-center gap-1.5 whitespace-nowrap"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Delete All
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
@@ -487,6 +746,8 @@ export default function CRMView() {
                     const audited = clients.filter(c => c.hasAudit).length;
                     const hotCount = clients.filter(c => (c.score || 0) >= 80).length;
                     const isNew = isNewSession(session.scrapeDate, session.scrapeTime);
+                    const folderKey = `${dateKey}::${sessionIndex}`;
+                    const isFolderSelected = folderSelectedKeys.includes(folderKey);
 
                     return (
                       <motion.div
@@ -496,29 +757,44 @@ export default function CRMView() {
                         transition={{ delay: (dateIndex * 0.05) + (sessionIndex * 0.03) }}
                       >
                         <GlassCard
-                          className="p-6 cursor-pointer hover:bg-secondary/50 transition-all group relative"
-                          onClick={() => setSelectedSession({ date: dateKey, sessionIndex })}
+                          className={`p-6 cursor-pointer hover:bg-secondary/50 transition-all group relative ${isFolderSelected ? 'ring-2 ring-primary' : ''}`}
+                          onClick={() => {
+                            if (folderSelectMode) {
+                              toggleFolderSelect(folderKey);
+                              return;
+                            }
+                            setSelectedSession({ date: dateKey, sessionIndex });
+                          }}
                         >
+                          {folderSelectMode && (
+                            <input
+                              type="checkbox"
+                              checked={isFolderSelected}
+                              onChange={() => toggleFolderSelect(folderKey)}
+                              onClick={(e) => e.stopPropagation()}
+                              className="absolute top-3 left-3 w-4 h-4 accent-primary z-10"
+                            />
+                          )}
                           {isNew && (
                             <span className="absolute top-3 right-3 text-xs px-2 py-0.5 rounded-full bg-green-500/20 text-green-700 dark:text-green-400 border border-green-500/30">
                               NEW
                             </span>
                           )}
-                          
+
                           <div className="flex items-start justify-between">
                             <Folder className="w-12 h-12 text-primary mb-3 transition-colors" />
                             <span className="text-xs px-2 py-1 rounded-full bg-purple-500/20 text-purple-700 dark:text-purple-400 font-bold">
                               #{session.batchNumber}
                             </span>
                           </div>
-                          
+
                           <h3 className="text-base font-semibold text-foreground truncate">
                             {session.category}
                           </h3>
                           <p className="text-sm text-muted-foreground mt-1 truncate">
                             {session.city}, {session.country}
                           </p>
-                          
+
                           <div className="flex gap-2 mt-3 flex-wrap items-center">
                             <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                               <Clock className="w-3.5 h-3.5" />
@@ -537,6 +813,14 @@ export default function CRMView() {
                             <span className="text-xs px-1.5 py-0.5 rounded bg-gray-500/10 text-gray-700 dark:text-gray-400 border border-gray-500/20">
                               {clients.length} {clients.length === 1 ? 'client' : 'clients'}
                             </span>
+                            <button
+                              onClick={(e) => { e.stopPropagation(); handleDeleteSession(session); }}
+                              disabled={bulkDeleting}
+                              title="Delete this session"
+                              className="ml-auto text-xs px-3 py-1.5 rounded-lg bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20 transition-colors opacity-0 group-hover:opacity-100 disabled:opacity-50 inline-flex items-center gap-1.5"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" /> Delete
+                            </button>
                           </div>
                         </GlassCard>
                       </motion.div>
